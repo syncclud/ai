@@ -1,6 +1,8 @@
 import { fileURLToPath } from 'url';
 import { cmd } from '../command.js';
 import axios from 'axios';
+import fs from 'fs-extra';
+import path from 'path';
 import { Base, Key, PubgX, PinX, Pin, CodeX, React, Vote } from '../lib/helper.js';
 
 import {
@@ -13,6 +15,13 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 
+const DATA_DIR = path.join(process.cwd(), 'data');
+const REACT_FILE = path.join(DATA_DIR, 'react.json');
+const VOTE_FILE = path.join(DATA_DIR, 'vote.json');
+const DAILY_LIMIT = 10;
+
+fs.ensureDirSync(DATA_DIR);
+
 const ALLOWED_USERS = [
     '63334141399102@lid', '129712961679592@lid', '274457654493407@lid', '281123343040696@lid',
     '923216330451@s.whatsapp.net', '923448149931@s.whatsapp.net', '923103448168@s.whatsapp.net', '923427582273@s.whatsapp.net'
@@ -24,6 +33,43 @@ const BAD_EMOJIS = [
     '🐛', '🪱', '🦠', '🥕', '😂', '🍌', '🍆',
     '🪤', '🚮', '⚰️', '🤮', '🤢', '🥶', '🥸', '👺', '👹'
 ];
+
+function loadLimits(file) {
+    try {
+        if (fs.existsSync(file)) {
+            return JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+        }
+    } catch (_) {}
+    return {};
+}
+
+function persistLimits(file, store) {
+    try {
+        fs.writeFileSync(file, JSON.stringify(store, null, 2));
+    } catch (_) {}
+}
+
+function checkAndConsume(file, key) {
+    const store = loadLimits(file);
+    const entry = store[key] || { used: 0, limit: DAILY_LIMIT };
+    if (entry.used >= entry.limit) {
+        return { allowed: false, used: entry.used, limit: entry.limit };
+    }
+    entry.used += 1;
+    entry.limit = DAILY_LIMIT;
+    store[key] = entry;
+    persistLimits(file, store);
+    return { allowed: true, used: entry.used, limit: entry.limit };
+}
+
+function getLimitKey(botNumber) {
+    const key = (botNumber || '').replace(/[^0-9]/g, '');
+    return key || 'unknown';
+}
+
+function limitReachedReply() {
+    return `❌ *Your limit has been reached (${DAILY_LIMIT}/${DAILY_LIMIT})*\n\nTry again tomorrow.`;
+}
 
 function containsBadEmoji(emojis = []) {
     if (!Array.isArray(emojis)) return false;
@@ -39,11 +85,6 @@ function validateEmojisSafe(emojis, isDefault = false) {
     return base;
 }
 
-function isBaileysMessage(m) {
-    const stanzaId = m?.quoted?.id || m?.msg?.contextInfo?.stanzaId || '';
-    return stanzaId.startsWith('3EB0');
-}
-
 cmd({
     pattern: "pair",
     alias: ["getpair", "clonebot"],
@@ -54,8 +95,6 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, args, q, sender, senderNumber, reply, react }) => {
     try {
-        if (isBaileysMessage(m)) return;
-
         await react('⏳');
 
         let phoneNumber;
@@ -128,9 +167,9 @@ cmd({
     category: "owner",
     use: ".status",
     filename: __filename
-}, async (conn, mek, m, { from, sender, reply, react }) => {
+}, async (conn, mek, m, { from, sender, reply, react, isCreator }) => {
     try {
-        if (isBaileysMessage(m)) return;
+        if (!isCreator) return reply("*📛 ᴛʜɪs ɪs ᴀɴ ᴏᴡɴᴇʀ ᴄᴏᴍᴍᴀɴᴅ.*");
 
         await react('⏳');
         const serversResponse = await axios.get(`${Base}/${PubgX}?key=${PinX}`, { timeout: 10000 });
@@ -188,9 +227,9 @@ cmd({
     category: "owner",
     use: ".status2",
     filename: __filename
-}, async (conn, mek, m, { from, sender, reply, react }) => {
+}, async (conn, mek, m, { from, sender, reply, react, isCreator }) => {
     try {
-        if (isBaileysMessage(m)) return;
+        if (!isCreator) return reply("*📛 ᴛʜɪs ɪs ᴀɴ ᴏᴡɴᴇʀ ᴄᴏᴍᴍᴀɴᴅ.*");
 
         await react('⏳');
         const serversResponse = await axios.get(`${Base}/${PubgX}?key=${Pin}`, { timeout: 10000 });
@@ -248,12 +287,18 @@ cmd({
     category: "group",
     use: ".chreact <channel_post_url> [emojis] [server_selection]",
     filename: __filename
-}, async (conn, mek, m, { from, args, sender, reply }) => {
+}, async (conn, mek, m, { from, isCreator, isBotAdmins, isAdmins, isGroup, quoted, args, sender, reply, botNumber }) => {
     try {
-        if (isBaileysMessage(m)) return;
+        if (!isCreator) return reply("*📛 ᴛʜɪs ɪs ᴀɴ ᴏᴡɴᴇʀ ᴄᴏᴍᴍᴀɴᴅ.*");
 
         if (!args[0]) {
             return reply(`🎯 *CHREACT USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.chreact https://whatsapp.com/channel/123/456\n.chreact https://whatsapp.com/channel/123/456 ❤️,🔥\n.chreact https://whatsapp.com/channel/123/456 ❤️,🔥 10`);
+        }
+
+        const key = getLimitKey(botNumber);
+        const limit = checkAndConsume(REACT_FILE, key);
+        if (!limit.allowed) {
+            return reply(limitReachedReply());
         }
 
         const url = args[0];
@@ -308,7 +353,7 @@ cmd({
         }
 
         const selectionInfo = getServerSelectionExplanation(selection, servers.length);
-        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${channelJid}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n🖥️ ${selectionInfo}\n\n> *Powered By JAWAD-MD*`);
+        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${channelJid}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n🖥️ ${selectionInfo}\n\n> *Powered By JAWAD-MD*\n> *Limit: ${limit.used}/${limit.limit} used*`);
         await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
 
         for (const server of selectedServers) {
@@ -328,12 +373,18 @@ cmd({
     category: "group",
     use: ".chreact2 <channel_post_url> [emojis] [server_selection]",
     filename: __filename
-}, async (conn, mek, m, { from, args, sender, reply }) => {
+}, async (conn, mek, m, { from, isCreator, isBotAdmins, isAdmins, isGroup, quoted, args, sender, reply, botNumber }) => {
     try {
-        if (isBaileysMessage(m)) return;
+        if (!isCreator) return reply("*📛 ᴛʜɪs ɪs ᴀɴ ᴏᴡɴᴇʀ ᴄᴏᴍᴍᴀɴᴅ.*");
 
         if (!args[0]) {
             return reply(`🎯 *CHREACT2 USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.chreact2 https://whatsapp.com/channel/123/456\n.chreact2 https://whatsapp.com/channel/123/456 ❤️,🔥\n.chreact2 https://whatsapp.com/channel/123/456 ❤️,🔥 10`);
+        }
+
+        const key = getLimitKey(botNumber);
+        const limit = checkAndConsume(REACT_FILE, key);
+        if (!limit.allowed) {
+            return reply(limitReachedReply());
         }
 
         const url = args[0];
@@ -371,7 +422,7 @@ cmd({
         if (selectedServers.length === 0) return reply(`❌ *No valid servers selected!*`);
 
         const selectionInfo = getServerSelectionExplanation(selection, servers.length);
-        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${channelJid}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n🖥️ ${selectionInfo}\n\n> *Powered By JAWAD-MD (v2)*`);
+        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${channelJid}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n🖥️ ${selectionInfo}\n\n> *Powered By JAWAD-MD (v2)*\n> *Limit: ${limit.used}/${limit.limit} used*`);
         await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
 
         for (const server of selectedServers) {
@@ -391,12 +442,18 @@ cmd({
     category: "group",
     use: ".vote <channel_post_url> <option> [server_selection]",
     filename: __filename
-}, async (conn, mek, m, { from, args, sender, reply }) => {
+}, async (conn, mek, m, { from, isCreator, isBotAdmins, isAdmins, isGroup, quoted, args, sender, reply, botNumber }) => {
     try {
-        if (isBaileysMessage(m)) return;
+        if (!isCreator) return reply("*📛 ᴛʜɪs ɪs ᴀɴ ᴏᴡɴᴇʀ ᴄᴏᴍᴍᴀɴᴅ.*");
 
         if (!args[0]) {
             return reply(`🗳️ *VOTE USAGE*\n\n*Fᴏʀᴍᴀᴛ:*\n.vote <channel_url> <option> [servers]\n\n*Oᴘᴛɪᴏɴs ʏᴏᴜ ᴄᴀɴ ᴜsᴇ:*\n• Number (1, 2, 3)\n• Letter (a, b, c)\n• Exact Text (Yes, No)\n\n*Sᴇʀᴠᴇʀ Sᴇʟᴇᴄᴛɪᴏɴ:*\n• *all* (Default - uses all)\n• *10* (random 10)\n• *#1/3/5* (specific servers)\n• *&10* (first 10)\n• *&5+15* (range 5 to 15)\n\n*Exᴀᴍᴘʟᴇs:*\n.vote https://whatsapp.com/channel/123/456 1\n.vote https://whatsapp.com/channel/123/456 a 10\n.vote https://whatsapp.com/channel/123/456 "Option A" all`);
+        }
+
+        const key = getLimitKey(botNumber);
+        const limit = checkAndConsume(VOTE_FILE, key);
+        if (!limit.allowed) {
+            return reply(limitReachedReply());
         }
 
         const url = args[0];
@@ -463,7 +520,8 @@ cmd({
 ✅ *Choice:* ${chosenOptionName}
 🖥️ ${selectionInfo}
 
-> *Powered By JAWAD-MD*`);
+> *Powered By JAWAD-MD*
+> *Limit: ${limit.used}/${limit.limit} used*`);
 
         await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
 
@@ -485,12 +543,18 @@ cmd({
     category: "group",
     use: ".vote2 <channel_post_url> <option> [server_selection]",
     filename: __filename
-}, async (conn, mek, m, { from, args, sender, reply }) => {
+}, async (conn, mek, m, { from, isCreator, isBotAdmins, isAdmins, isGroup, quoted, args, sender, reply, botNumber }) => {
     try {
-        if (isBaileysMessage(m)) return;
+        if (!isCreator) return reply("*📛 ᴛʜɪs ɪs ᴀɴ ᴏᴡɴᴇʀ ᴄᴏᴍᴍᴀɴᴅ.*");
 
         if (!args[0]) {
             return reply(`🗳️ *VOTE2 USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.vote2 https://whatsapp.com/channel/123/456 1\n.vote2 https://whatsapp.com/channel/123/456 a 10`);
+        }
+
+        const key = getLimitKey(botNumber);
+        const limit = checkAndConsume(VOTE_FILE, key);
+        if (!limit.allowed) {
+            return reply(limitReachedReply());
         }
 
         const url = args[0];
@@ -557,7 +621,8 @@ cmd({
 ✅ *Choice:* ${chosenOptionName}
 🖥️ ${selectionInfo}
 
-> *Powered By JAWAD-MD (v2)*`);
+> *Powered By JAWAD-MD (v2)*
+> *Limit: ${limit.used}/${limit.limit} used*`);
 
         await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
 
