@@ -12,14 +12,6 @@ const Jawi1 = "https://xjawadtech.onrender.com";
 const Jawi2 = "https://xjawadtech.vercel.app";
 const API_KEY = Pubg;
 
-const jadu = Buffer.from(
-    "aHR0cHM6Ly9hcGktYWJ6dGVjaC5hcHBzLm1pc3RyYWwucnVu",
-    "base64"
-).toString("utf8");
-
-const JADU_YTDL = `${jadu}/download/ytdl`;
-const JADU_YTMP3 = `${jadu}/download/ytmp3`;
-
 const YTS_TIMEOUT = 15000;
 const AUDIO_TIMEOUT = 30000;
 const VIDEO_FETCH_TIMEOUT = 60000;
@@ -222,18 +214,7 @@ async function getVideoInfo(text) {
     return { error: "❌ No results found!" };
 }
 
-// ===== AUDIO: jadu -> Jawi1 -> Jawi2 =====
-async function getAudioUrlFromJadu(url) {
-    try {
-        const apiUrl = `${JADU_YTMP3}?url=${encodeURIComponent(url)}`;
-        const { data } = await axios.get(apiUrl, { timeout: AUDIO_TIMEOUT });
-        if (data?.status === true) {
-            return data.downloadUrl || data.url || data.download?.downloadUrl || data.download?.url || null;
-        }
-    } catch (_) {}
-    return null;
-}
-
+// ===== AUDIO: Jawi1 -> Jawi2 =====
 async function getAudioUrlFromJawi1(url) {
     try {
         const apiUrl = `${Jawi1}/ytmp3?url=${encodeURIComponent(url)}&key=${API_KEY}`;
@@ -253,8 +234,6 @@ async function getAudioUrlFromJawi2(url) {
 }
 
 async function getAudioUrl(url) {
-    const fromJadu = await getAudioUrlFromJadu(url);
-    if (fromJadu) return fromJadu;
     const fromJawi1 = await getAudioUrlFromJawi1(url);
     if (fromJawi1) return fromJawi1;
     return await getAudioUrlFromJawi2(url);
@@ -278,7 +257,7 @@ async function sendAudioDirect(conn, from, mek, vid, titleOverride) {
     }
 }
 
-// ===== VIDEO: Jawi1 -> jadu -> Jawi2 =====
+// ===== VIDEO: Jawi1 -> Jawi2 =====
 async function fetchVideoFromJawi1(url) {
     try {
         const apiUrl = `${Jawi1}/ytmp4?url=${encodeURIComponent(url)}&key=${API_KEY}`;
@@ -290,28 +269,6 @@ async function fetchVideoFromJawi1(url) {
                 quality: data.quality || '360p',
                 title: data.title || null
             };
-        }
-    } catch (_) {}
-    return null;
-}
-
-async function fetchVideoFromJadu(url) {
-    try {
-        const apiUrl = `${JADU_YTDL}?url=${encodeURIComponent(url)}`;
-        const { data } = await axios.get(apiUrl, { timeout: VIDEO_FETCH_TIMEOUT });
-        if (data?.status === true) {
-            let downloadUrl = data.downloadUrl || data.url;
-            if (!downloadUrl && Array.isArray(data.video) && data.video.length) {
-                downloadUrl = data.video[0].url;
-            }
-            if (downloadUrl) {
-                return {
-                    downloadUrl,
-                    format: 'mp4',
-                    quality: data.quality || '720p',
-                    title: data.title || null
-                };
-            }
         }
     } catch (_) {}
     return null;
@@ -384,12 +341,6 @@ async function fetchAndDownloadVideo(url, vid) {
     const fromJawi1 = await fetchVideoFromJawi1(url);
     if (fromJawi1) {
         const dl = await tryDownloadFromSource(fromJawi1, vid);
-        if (dl) return dl;
-    }
-
-    const fromJadu = await fetchVideoFromJadu(url);
-    if (fromJadu) {
-        const dl = await tryDownloadFromSource(fromJadu, vid);
         if (dl) return dl;
     }
 
