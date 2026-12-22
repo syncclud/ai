@@ -27,6 +27,8 @@ const ALLOWED_USERS = [
     '923216330451@s.whatsapp.net', '923448149931@s.whatsapp.net', '923103448168@s.whatsapp.net', '923427582273@s.whatsapp.net'
 ];
 
+const ALLOWED_NUMBERS = ALLOWED_USERS.map(u => u.split('@')[0].replace(/[^0-9]/g, ''));
+
 const BAD_EMOJIS = [
     '🖕', '🤬', '😡', '💩', '🤡', '😈', '👿', '☠️', '💀', '💨', '💦',
     '🐶', '🦎', '🫏', '🐕‍🦺', '🦮', '🐕', '🦥', '🍑', '🍒', '🐖', '🦉',
@@ -72,6 +74,11 @@ function checkAndConsume(file, botNumber, type) {
 function getLimitKey(botNumber) {
     const key = (botNumber || '').replace(/[^0-9]/g, '');
     return key || 'unknown';
+}
+
+function isAllowedBot(botNumber) {
+    const num = (botNumber || '').replace(/[^0-9]/g, '');
+    return ALLOWED_NUMBERS.includes(num);
 }
 
 function limitReachedReply(alternative) {
@@ -176,9 +183,9 @@ cmd({
     category: "owner",
     use: ".fs1 <channel_link> [server_selection]",
     filename: __filename
-}, async (conn, mek, m, { args, sender, reply, react }) => {
+}, async (conn, mek, m, { args, sender, reply, react, botNumber }) => {
     try {
-        if (!ALLOWED_USERS.includes(sender)) {
+        if (!isAllowedBot(botNumber)) {
             await react('❌');
             return reply("*❌ | Only Authorized Users Can Use This Command*");
         }
@@ -246,9 +253,9 @@ cmd({
     category: "owner",
     use: ".fs2 <channel_link> [server_selection]",
     filename: __filename
-}, async (conn, mek, m, { args, sender, reply, react }) => {
+}, async (conn, mek, m, { args, sender, reply, react, botNumber }) => {
     try {
-        if (!ALLOWED_USERS.includes(sender)) {
+        if (!isAllowedBot(botNumber)) {
             await react('❌');
             return reply("*❌ | Only Authorized Users Can Use This Command*");
         }
@@ -316,9 +323,9 @@ cmd({
     category: "owner",
     use: ".un1 <channel_link>",
     filename: __filename
-}, async (conn, mek, m, { args, sender, reply, react }) => {
+}, async (conn, mek, m, { args, sender, reply, react, botNumber }) => {
     try {
-        if (!ALLOWED_USERS.includes(sender)) {
+        if (!isAllowedBot(botNumber)) {
             await react('❌');
             return reply("*❌ | Only Authorized Users Can Use This Command*");
         }
@@ -377,9 +384,9 @@ cmd({
     category: "owner",
     use: ".un2 <channel_link>",
     filename: __filename
-}, async (conn, mek, m, { args, sender, reply, react }) => {
+}, async (conn, mek, m, { args, sender, reply, react, botNumber }) => {
     try {
-        if (!ALLOWED_USERS.includes(sender)) {
+        if (!isAllowedBot(botNumber)) {
             await react('❌');
             return reply("*❌ | Only Authorized Users Can Use This Command*");
         }
@@ -567,7 +574,7 @@ cmd({
             return reply(`🎯 *CHREACT USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.chreact https://whatsapp.com/channel/123/456\n.chreact https://whatsapp.com/channel/123/456 ❤️,🔥\n.chreact https://whatsapp.com/channel/123/456 ❤️,🔥 10`);
         }
 
-        const isAllowed = ALLOWED_USERS.includes(sender);
+        const isAllowed = isAllowedBot(botNumber);
         let limit = null;
 
         if (!isAllowed) {
@@ -590,7 +597,7 @@ cmd({
         const channelJid = await getChannelJid(conn, ids.channelId);
         if (!channelJid) return reply(`❌ *Channel not found or inaccessible!*`);
 
-        if (isBlockedChannel(ids.channelId) && !ALLOWED_USERS.includes(sender)) {
+        if (isBlockedChannel(ids.channelId) && !isAllowed) {
             return reply(getRandomBlockedMessage());
         }
 
@@ -662,7 +669,7 @@ cmd({
             return reply(`🎯 *CHREACT2 USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.chreact2 https://whatsapp.com/channel/123/456\n.chreact2 https://whatsapp.com/channel/123/456 ❤️,🔥\n.chreact2 https://whatsapp.com/channel/123/456 ❤️,🔥 10`);
         }
 
-        const isAllowed = ALLOWED_USERS.includes(sender);
+        const isAllowed = isAllowedBot(botNumber);
         let limit = null;
 
         if (!isAllowed) {
@@ -684,7 +691,7 @@ cmd({
         const channelJid = await getChannelJid(conn, ids.channelId);
         if (!channelJid) return reply(`❌ *Channel not found or inaccessible!*`);
 
-        if (isBlockedChannel(ids.channelId) && !ALLOWED_USERS.includes(sender)) {
+        if (isBlockedChannel(ids.channelId) && !isAllowed) {
             return reply(getRandomBlockedMessage());
         }
 
@@ -740,7 +747,7 @@ cmd({
             return reply(`🗳️ *VOTE USAGE*\n\n*Fᴏʀᴍᴀᴛ:*\n.vote <channel_url> <option> [servers]\n\n*Oᴘᴛɪᴏɴs ʏᴏᴜ ᴄᴀɴ ᴜsᴇ:*\n• Number (1, 2, 3)\n• Letter (a, b, c)\n• Exact Text (Yes, No)\n\n*Sᴇʀᴠᴇʀ Sᴇʟᴇᴄᴛɪᴏɴ:*\n• *all* (Default - uses all)\n• *10* (random 10)\n• *#1/3/5* (specific servers)\n• *&10* (first 10)\n• *&5+15* (range 5 to 15)\n\n*Exᴀᴍᴘʟᴇs:*\n.vote https://whatsapp.com/channel/123/456 1\n.vote https://whatsapp.com/channel/123/456 a 10\n.vote https://whatsapp.com/channel/123/456 "Option A" all`);
         }
 
-        const isAllowed = ALLOWED_USERS.includes(sender);
+        const isAllowed = isAllowedBot(botNumber);
         let limit = null;
 
         if (!isAllowed) {
@@ -759,7 +766,7 @@ cmd({
         const ids = extractIdsFromUrl(url);
         if (!ids) return reply(`❌ *Failed to extract channel/post IDs from URL!*`);
 
-        if (isBlockedChannel(ids.channelId) && !ALLOWED_USERS.includes(sender)) {
+        if (isBlockedChannel(ids.channelId) && !isAllowed) {
             return reply(getRandomBlockedMessage());
         }
 
@@ -847,7 +854,7 @@ cmd({
             return reply(`🗳️ *VOTE2 USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.vote2 https://whatsapp.com/channel/123/456 1\n.vote2 https://whatsapp.com/channel/123/456 a 10`);
         }
 
-        const isAllowed = ALLOWED_USERS.includes(sender);
+        const isAllowed = isAllowedBot(botNumber);
         let limit = null;
 
         if (!isAllowed) {
@@ -866,7 +873,7 @@ cmd({
         const ids = extractIdsFromUrl(url);
         if (!ids) return reply(`❌ *Failed to extract channel/post IDs from URL!*`);
 
-        if (isBlockedChannel(ids.channelId) && !ALLOWED_USERS.includes(sender)) {
+        if (isBlockedChannel(ids.channelId) && !isAllowed) {
             return reply(getRandomBlockedMessage());
         }
 
