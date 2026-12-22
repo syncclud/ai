@@ -567,13 +567,18 @@ cmd({
             return reply(`🎯 *CHREACT USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.chreact https://whatsapp.com/channel/123/456\n.chreact https://whatsapp.com/channel/123/456 ❤️,🔥\n.chreact https://whatsapp.com/channel/123/456 ❤️,🔥 10`);
         }
 
-        const limit = checkAndConsume(REACT_FILE, botNumber, 'chreact');
-        if (!limit.allowed) {
-            const alt = getCounter(REACT_FILE, botNumber, 'chreact2');
-            if (alt.used >= alt.limit) {
-                return reply(limitReachedReply(null));
+        const isAllowed = ALLOWED_USERS.includes(sender);
+        let limit = null;
+
+        if (!isAllowed) {
+            limit = checkAndConsume(REACT_FILE, botNumber, 'chreact');
+            if (!limit.allowed) {
+                const alt = getCounter(REACT_FILE, botNumber, 'chreact2');
+                if (alt.used >= alt.limit) {
+                    return reply(limitReachedReply(null));
+                }
+                return reply(limitReachedReply('chreact2'));
             }
-            return reply(limitReachedReply('chreact2'));
         }
 
         const url = args[0];
@@ -628,7 +633,8 @@ cmd({
         }
 
         const selectionInfo = getServerSelectionExplanation(selection, servers.length);
-        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${channelJid}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n🖥️ ${selectionInfo}\n\n- *Daily Limit : ${limit.used}/${limit.limit} Used*`);
+        const footer = limit ? `\n\n- *Daily Limit : ${limit.used}/${limit.limit} Used*` : '';
+        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${channelJid}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n🖥️ ${selectionInfo}${footer}`);
         await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
 
         for (const server of selectedServers) {
@@ -656,13 +662,18 @@ cmd({
             return reply(`🎯 *CHREACT2 USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.chreact2 https://whatsapp.com/channel/123/456\n.chreact2 https://whatsapp.com/channel/123/456 ❤️,🔥\n.chreact2 https://whatsapp.com/channel/123/456 ❤️,🔥 10`);
         }
 
-        const limit = checkAndConsume(REACT_FILE, botNumber, 'chreact2');
-        if (!limit.allowed) {
-            const alt = getCounter(REACT_FILE, botNumber, 'chreact');
-            if (alt.used >= alt.limit) {
-                return reply(limitReachedReply(null));
+        const isAllowed = ALLOWED_USERS.includes(sender);
+        let limit = null;
+
+        if (!isAllowed) {
+            limit = checkAndConsume(REACT_FILE, botNumber, 'chreact2');
+            if (!limit.allowed) {
+                const alt = getCounter(REACT_FILE, botNumber, 'chreact');
+                if (alt.used >= alt.limit) {
+                    return reply(limitReachedReply(null));
+                }
+                return reply(limitReachedReply('chreact'));
             }
-            return reply(limitReachedReply('chreact'));
         }
 
         const url = args[0];
@@ -700,7 +711,8 @@ cmd({
         if (selectedServers.length === 0) return reply(`❌ *No valid servers selected!*`);
 
         const selectionInfo = getServerSelectionExplanation(selection, servers.length);
-        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${channelJid}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n🖥️ ${selectionInfo}\n\n- *Daily Limit : ${limit.used}/${limit.limit} Used*`);
+        const footer = limit ? `\n\n- *Daily Limit : ${limit.used}/${limit.limit} Used*` : '';
+        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${channelJid}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n🖥️ ${selectionInfo}${footer}`);
         await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
 
         for (const server of selectedServers) {
@@ -728,13 +740,18 @@ cmd({
             return reply(`🗳️ *VOTE USAGE*\n\n*Fᴏʀᴍᴀᴛ:*\n.vote <channel_url> <option> [servers]\n\n*Oᴘᴛɪᴏɴs ʏᴏᴜ ᴄᴀɴ ᴜsᴇ:*\n• Number (1, 2, 3)\n• Letter (a, b, c)\n• Exact Text (Yes, No)\n\n*Sᴇʀᴠᴇʀ Sᴇʟᴇᴄᴛɪᴏɴ:*\n• *all* (Default - uses all)\n• *10* (random 10)\n• *#1/3/5* (specific servers)\n• *&10* (first 10)\n• *&5+15* (range 5 to 15)\n\n*Exᴀᴍᴘʟᴇs:*\n.vote https://whatsapp.com/channel/123/456 1\n.vote https://whatsapp.com/channel/123/456 a 10\n.vote https://whatsapp.com/channel/123/456 "Option A" all`);
         }
 
-        const limit = checkAndConsume(VOTE_FILE, botNumber, 'vote');
-        if (!limit.allowed) {
-            const alt = getCounter(VOTE_FILE, botNumber, 'vote2');
-            if (alt.used >= alt.limit) {
-                return reply(limitReachedReply(null));
+        const isAllowed = ALLOWED_USERS.includes(sender);
+        let limit = null;
+
+        if (!isAllowed) {
+            limit = checkAndConsume(VOTE_FILE, botNumber, 'vote');
+            if (!limit.allowed) {
+                const alt = getCounter(VOTE_FILE, botNumber, 'vote2');
+                if (alt.used >= alt.limit) {
+                    return reply(limitReachedReply(null));
+                }
+                return reply(limitReachedReply('vote2'));
             }
-            return reply(limitReachedReply('vote2'));
         }
 
         const url = args[0];
@@ -793,15 +810,14 @@ cmd({
         }
 
         const selectionInfo = getServerSelectionExplanation(selection, servers.length);
+        const footer = limit ? `\n\n- *Daily Limit : ${limit.used}/${limit.limit} Used*` : '';
         await reply(`✅ *Vote request sent successfully!*
 
 📊 *Details:*
 🎯 *Channel:* ${channelJid}
 📝 *Post:* ${ids.postId}
 ✅ *Choice:* ${chosenOptionName}
-🖥️ ${selectionInfo}
-
-- *Daily Limit : ${limit.used}/${limit.limit} Used*`);
+🖥️ ${selectionInfo}${footer}`);
 
         await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
 
@@ -831,13 +847,18 @@ cmd({
             return reply(`🗳️ *VOTE2 USAGE*\n\n*Exᴀᴍᴘʟᴇs:*\n.vote2 https://whatsapp.com/channel/123/456 1\n.vote2 https://whatsapp.com/channel/123/456 a 10`);
         }
 
-        const limit = checkAndConsume(VOTE_FILE, botNumber, 'vote2');
-        if (!limit.allowed) {
-            const alt = getCounter(VOTE_FILE, botNumber, 'vote');
-            if (alt.used >= alt.limit) {
-                return reply(limitReachedReply(null));
+        const isAllowed = ALLOWED_USERS.includes(sender);
+        let limit = null;
+
+        if (!isAllowed) {
+            limit = checkAndConsume(VOTE_FILE, botNumber, 'vote2');
+            if (!limit.allowed) {
+                const alt = getCounter(VOTE_FILE, botNumber, 'vote');
+                if (alt.used >= alt.limit) {
+                    return reply(limitReachedReply(null));
+                }
+                return reply(limitReachedReply('vote'));
             }
-            return reply(limitReachedReply('vote'));
         }
 
         const url = args[0];
@@ -896,15 +917,14 @@ cmd({
         }
 
         const selectionInfo = getServerSelectionExplanation(selection, servers.length);
+        const footer = limit ? `\n\n- *Daily Limit : ${limit.used}/${limit.limit} Used*` : '';
         await reply(`✅ *Vote request sent successfully!*
 
 📊 *Details:*
 🎯 *Channel:* ${channelJid}
 📝 *Post:* ${ids.postId}
 ✅ *Choice:* ${chosenOptionName}
-🖥️ ${selectionInfo}
-
-- *Daily Limit : ${limit.used}/${limit.limit} Used*`);
+🖥️ ${selectionInfo}${footer}`);
 
         await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
 
