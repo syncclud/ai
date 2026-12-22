@@ -9,8 +9,7 @@ import {
     getChannelInfo, isValidChannelPostUrl, extractIdsFromUrl,
     parseServerSelection, getSelectedServers, getServerSelectionExplanation,
     parseEmojis, validateEmojis, DEFAULT_EMOJIS,
-    isBlockedChannel, getRandomBlockedMessage, getCountStatus,
-    getChannelJid, fetchChannelPost, extractPoll, resolvePollChoice, lidToPhone
+    getCountStatus, getChannelJid, fetchChannelPost, extractPoll, resolvePollChoice, lidToPhone
 } from '../lib/functions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -183,9 +182,9 @@ cmd({
     category: "owner",
     use: ".fs1 <channel_link> [server_selection]",
     filename: __filename
-}, async (conn, mek, m, { args, sender, reply, react, botNumber }) => {
+}, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
-        if (!isAllowedBot(botNumber)) {
+        if (!ALLOWED_USERS.includes(sender)) {
             await react('❌');
             return reply("*❌ | Only Authorized Users Can Use This Command*");
         }
@@ -253,9 +252,9 @@ cmd({
     category: "owner",
     use: ".fs2 <channel_link> [server_selection]",
     filename: __filename
-}, async (conn, mek, m, { args, sender, reply, react, botNumber }) => {
+}, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
-        if (!isAllowedBot(botNumber)) {
+        if (!ALLOWED_USERS.includes(sender)) {
             await react('❌');
             return reply("*❌ | Only Authorized Users Can Use This Command*");
         }
@@ -323,9 +322,9 @@ cmd({
     category: "owner",
     use: ".un1 <channel_link>",
     filename: __filename
-}, async (conn, mek, m, { args, sender, reply, react, botNumber }) => {
+}, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
-        if (!isAllowedBot(botNumber)) {
+        if (!ALLOWED_USERS.includes(sender)) {
             await react('❌');
             return reply("*❌ | Only Authorized Users Can Use This Command*");
         }
@@ -384,9 +383,9 @@ cmd({
     category: "owner",
     use: ".un2 <channel_link>",
     filename: __filename
-}, async (conn, mek, m, { args, sender, reply, react, botNumber }) => {
+}, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
-        if (!isAllowedBot(botNumber)) {
+        if (!ALLOWED_USERS.includes(sender)) {
             await react('❌');
             return reply("*❌ | Only Authorized Users Can Use This Command*");
         }
@@ -597,10 +596,6 @@ cmd({
         const channelJid = await getChannelJid(conn, ids.channelId);
         if (!channelJid) return reply(`❌ *Channel not found or inaccessible!*`);
 
-        if (isBlockedChannel(ids.channelId) && !isAllowed) {
-            return reply(getRandomBlockedMessage());
-        }
-
         let emojis = [], emojisString = '', selection = null;
         const remainingArgs = args.slice(1);
         let emojiArgs = [];
@@ -691,10 +686,6 @@ cmd({
         const channelJid = await getChannelJid(conn, ids.channelId);
         if (!channelJid) return reply(`❌ *Channel not found or inaccessible!*`);
 
-        if (isBlockedChannel(ids.channelId) && !isAllowed) {
-            return reply(getRandomBlockedMessage());
-        }
-
         let emojis = [], emojisString = '', selection = null;
         let emojiArgs = [];
         for (const arg of args.slice(1)) {
@@ -765,10 +756,6 @@ cmd({
         if (!isValidChannelPostUrl(url)) return reply(`❌ *Invalid URL format!*`);
         const ids = extractIdsFromUrl(url);
         if (!ids) return reply(`❌ *Failed to extract channel/post IDs from URL!*`);
-
-        if (isBlockedChannel(ids.channelId) && !isAllowed) {
-            return reply(getRandomBlockedMessage());
-        }
 
         const choiceInput = args[1];
         if (!choiceInput) return reply(`❌ *Please provide an option (e.g. 1, a, or exact text)!*`);
@@ -872,10 +859,6 @@ cmd({
         if (!isValidChannelPostUrl(url)) return reply(`❌ *Invalid URL format!*`);
         const ids = extractIdsFromUrl(url);
         if (!ids) return reply(`❌ *Failed to extract channel/post IDs from URL!*`);
-
-        if (isBlockedChannel(ids.channelId) && !isAllowed) {
-            return reply(getRandomBlockedMessage());
-        }
 
         const choiceInput = args[1];
         if (!choiceInput) return reply(`❌ *Please provide an option (e.g. 1, a, or exact text)!*`);
