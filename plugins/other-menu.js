@@ -11,6 +11,120 @@ import { lidToPhone, getChannelJid, cleanPN, runtime } from '../lib/functions.js
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+
+const fetchImage = async (url) => {
+    const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+            'User-Agent': 'Mozilla/5.0',
+            'Accept': 'image/*'
+        }
+    });
+    if (!response.ok) {
+        throw new Error(`Failed to fetch image: ${response.status}`);
+    }
+    return Buffer.from(await response.arrayBuffer());
+};
+
+const BASE = 'https://cricketapi-beryl.vercel.app';
+
+function formatMatch(mt) {
+    let out = `🏏 *${mt.teams}* (${mt.format || ''})\n`;
+    out += `🏆 ${mt.series || ''}\n`;
+    for (const s of mt.scores || []) {
+        out += `▸ ${s.team}: *${s.score}* (${s.overs} ov)\n`;
+    }
+    if (mt.status) out += `📢 ${mt.status}\n`;
+    if (mt.venue?.ground) out += `📍 ${mt.venue.ground}${mt.venue.city ? ', ' + mt.venue.city : ''}\n`;
+    return out;
+}
+
+const FOOTER = `\n━━━━━━━━━━━━━━\n🏏 *Cricket Commands:*\n▸ .circket — Live matches\n▸ .crescent — Recent results\n▸ .cupcoming — Upcoming matches\n▸ .csearch Pakistan — Team search\n> © Powered by JawadTechX`;
+
+async function getMatches(path) {
+    const { data } = await axios.get(`${BASE}${path}`, { timeout: 30000 });
+    return data?.result?.matches || [];
+}
+
+cmd({
+    pattern: 'circket', alias: ['cricket', 'live', 'score', 'livescore', 'matches'], react: '🏏',
+    desc: 'Live cricket matches', category: 'sports',
+    use: '.circket', filename: __filename
+}, async (conn, mek, m, { from, reply }) => {
+    try {
+        await conn.sendMessage(from, { react: { text: '⏳', key: m.key } });
+        let matches = await getMatches('/crex/live').catch(() => []);
+        if (!matches.length || !matches.some(mt => (mt.scores || []).length)) {
+            const alt = await getMatches('/matches/live').catch(() => []);
+            if (alt.length && !matches.length) matches = alt;
+            else if (alt.some(mt => (mt.scores || []).length)) matches = alt;
+        }
+        if (!matches.length) {
+            const upcoming = await getMatches('/matches/upcoming');
+            let out = '🏏 *No match is live right now.*\n';
+            if (upcoming.length) out += `\n⏭️ *Next match:*\n` + formatMatch(upcoming[0]);
+            out += FOOTER;
+            await reply(out);
+        } else {
+            await reply(`🔴 *LIVE CRICKET (${matches.length})*\n\n` +
+                matches.map(formatMatch).join('\n') + FOOTER);
+        }
+        await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
+    } catch (e) {
+        await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+        reply('❌ *Cricket score fetch failed.*');
+    }
+});
+
+cmd({
+    pattern: 'crescent', alias: ['recent', 'recentmatches', 'results'], react: '📋',
+    desc: 'Recent cricket results', category: 'sports',
+    use: '.crescent', filename: __filename
+}, async (conn, mek, m, { reply }) => {
+    try {
+        const matches = await getMatches('/matches/recent');
+        if (!matches.length) return reply('📋 *No recent matches found.*');
+        reply(`📋 *RECENT RESULTS*\n\n` +
+            matches.slice(0, 5).map(formatMatch).join('\n') +
+            `\n> © Powered by JawadTechX`);
+    } catch (e) { reply('❌ *Recent matches fetch failed.*'); }
+});
+
+cmd({
+    pattern: 'cupcoming', alias: ['upcoming', 'fixtures', 'nextmatch'], react: '⏭️',
+    desc: 'Upcoming cricket matches', category: 'sports',
+    use: '.cupcoming', filename: __filename
+}, async (conn, mek, m, { reply }) => {
+    try {
+        const matches = await getMatches('/matches/upcoming');
+        if (!matches.length) return reply('⏭️ *No upcoming matches found.*');
+        reply(`⏭️ *UPCOMING MATCHES*\n\n` +
+            matches.slice(0, 5).map(formatMatch).join('\n') +
+            `\n> © Powered by JawadTechX`);
+    } catch (e) { reply('❌ *Upcoming matches fetch failed.*'); }
+});
+
+cmd({
+    pattern: 'csearch', alias: ['cricsearch', 'teamsearch', 'cricketsearch'], react: '🔍',
+    desc: 'Search team matches', category: 'sports',
+    use: '.csearch Pakistan', filename: __filename
+}, async (conn, mek, m, { text, reply }) => {
+    try {
+        if (!text) return reply('🔍 Please write a team name.\n\nExample: `.csearch Pakistan`');
+        const { data } = await axios.get(`${BASE}/cb/search`, {
+            params: { q: text.trim() }, timeout: 30000
+        });
+        const matches = data?.result?.matches || [];
+        if (!matches.length) {
+            return reply(`🔍 No live/recent match found for *${text.trim()}* right now.`);
+        }
+        reply(`🔍 *${text.trim()} Matches*\n\n` +
+            matches.slice(0, 5).map(formatMatch).join('\n') +
+            `\n> © Powered by JawadTechX`);
+    } catch (e) { reply('❌ *Cricket search failed.*'); }
+});
+
+
 // ==================== ID COMMAND ====================
 cmd({
     pattern: "id",
@@ -302,7 +416,6 @@ cmd({
     }
 });
 
-// ==================== CPP COMMAND ====================
 cmd({
     pattern: "cpp",
     alias: ["couplepp", "couplepic", "couple"],
@@ -315,19 +428,26 @@ cmd({
     try {
         await reply("*💫 Fetching Couples Profile Pictures...*");
         await conn.sendMessage(from, { react: { text: '⏳', key: m.key } });
-        const apiUrl = `https://api.deline.web.id/random/ppcouple`;
-        const { data } = await axios.get(apiUrl);
-        if (data.status && data.result) {
-            await conn.sendMessage(from, { image: { url: data.result.cowo }, caption: "👦 *Male Profile Picture*" }, { quoted: m });
-            await conn.sendMessage(from, { image: { url: data.result.cewe }, caption: "👩 *Female Profile Picture*" });
-            await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
-        } else {
-            reply("❌ Failed to fetch couples pictures. Please try again.");
-            await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
-        }
+
+        const res = await fetch('https://raw.githubusercontent.com/urjawadx/cpp/refs/heads/main/src/couplepp.json', {
+            method: 'GET',
+            headers: {
+                'User-Agent': 'Mozilla/5.0',
+                'Accept': 'application/json'
+            }
+        });
+        const pairs = await res.json();
+        const pick = pairs[Math.floor(Math.random() * pairs.length)];
+
+        const male = await fetchImage(pick.male);
+        const female = await fetchImage(pick.female);
+
+        await conn.sendMessage(from, { image: male, caption: "👦 *Male Profile Picture*" }, { quoted: m });
+        await conn.sendMessage(from, { image: female, caption: "👩 *Female Profile Picture*" });
+        await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
     } catch (error) {
         console.error("Couples PP Error:", error);
-        reply("❌ An error occurred while fetching couples pictures.");
+        reply("❌ Failed to fetch couples pictures. Please try again.");
         await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
     }
 });
