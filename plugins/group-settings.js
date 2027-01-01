@@ -2,90 +2,10 @@
 import { fileURLToPath } from 'url';
 import config from '../config.js';
 import { cmd } from '../command.js';
-import axios from 'axios';
-import fs from 'fs';
-import path from 'path';
-import { tmpdir } from 'os';
-import { randomBytes } from 'crypto';
-import ffmpeg from 'fluent-ffmpeg';
-import ffmpegPath from '@ffmpeg-installer/ffmpeg';
 
-// ⭐ Everything from lib/index.js — single source of truth
-import {
-    converter,
-    getBuffer,
-    getGroupAdmins,
-    getRandom,
-    h2k,
-    isUrl,
-    Json,
-    runtime,
-    sleep,
-    fetchJson
-} from '../lib/index.js';
+import { converter, sleep } from '../lib/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
-ffmpeg.setFfmpegPath(ffmpegPath.path);
-
-// ========== ENCODED API URLS ==========
-const FIRST_API_URL = Buffer.from('aHR0cHM6Ly9uZWtvcy5iZXN0L2FwaS92Mi8=', 'base64').toString('utf-8');
-const SECOND_API_URL = Buffer.from('aHR0cHM6Ly9hcGkucHVycGJvdC5zaXRlL3YyL2ltZy9zZncv', 'base64').toString('utf-8');
-const THIRD_API_URL = Buffer.from('aHR0cHM6Ly9hcGkub3Rha3VnaWZzLnh5ei9naWY/cmVhY3Rpb249', 'base64').toString('utf-8');
-const FOURTH_API_URL = Buffer.from('aHR0cHM6Ly9uZWtvcy5saWZlL2FwaS92Mi9pbWcv', 'base64').toString('utf-8');
-
-// ========== GET GIF ==========
-async function getGifX(action) {
-    const sources = [
-        async () => (await axios.get(`${FIRST_API_URL}${action}`)).data?.results?.[0]?.url || null,
-        async () => { const r = await axios.get(`${SECOND_API_URL}${action}/gif`); return (r.data?.error === false && r.data?.link) ? r.data.link : null; },
-        async () => (await axios.get(`${THIRD_API_URL}${action}`)).data?.url || null,
-        async () => (await axios.get(`${FOURTH_API_URL}${action}`)).data?.url || null
-    ];
-    for (const src of sources) {
-        try { const url = await src(); if (url) return url; } catch (_) {}
-    }
-    return null;
-}
-
-// ========== GIF → VIDEO ==========
-async function gifToVideo(gifBuffer) {
-    const id = randomBytes(6).toString('hex');
-    const gifPath = path.join(tmpdir(), `${id}.gif`);
-    const mp4Path = path.join(tmpdir(), `${id}.mp4`);
-    fs.writeFileSync(gifPath, gifBuffer);
-    await new Promise((res, rej) => {
-        ffmpeg(gifPath)
-            .outputOptions(['-movflags faststart', '-pix_fmt yuv420p', '-vf scale=trunc(iw/2)*2:trunc(ih/2)*2'])
-            .on('error', () => rej(new Error('GIF to video failed')))
-            .on('end', res)
-            .save(mp4Path);
-    });
-    const v = fs.readFileSync(mp4Path);
-    fs.unlinkSync(gifPath); fs.unlinkSync(mp4Path);
-    return v;
-}
-
-// ========== SEND GIF HELPER (with text fallback) ==========
-async function sendGif(conn, from, action, caption, mentions, quoted) {
-    try {
-        const url = await getGifX(action);
-        if (!url) {
-            await conn.sendMessage(from, { text: caption, mentions: mentions.filter(Boolean) }, { quoted });
-            return;
-        }
-        const gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        const videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
-        await conn.sendMessage(from, {
-            video: videoBuffer,
-            caption,
-            gifPlayback: true,
-            mentions: mentions.filter(Boolean)
-        }, { quoted });
-    } catch (e) {
-        console.error(`GIF error (${action}):`, e.message);
-        try { await conn.sendMessage(from, { text: caption, mentions: mentions.filter(Boolean) }, { quoted }); } catch (_) {}
-    }
-}
 
 // ==================== KICK COMMAND ====================
 cmd({
@@ -97,28 +17,28 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, isAdmin, isGroup, quoted, reply, botNumber2, botNumber }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to remove someone.", [], mek);
-        if (!isCreator && !isAdmin) return await sendGif(conn, from, "angry", "🔐 Only bot owner or group admins can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to remove someone.", mentions: [] }, { quoted: mek });
+        if (!isCreator && !isAdmin) return await conn.sendMessage(from, { text: "🔐 Only bot owner or group admins can use this command.", mentions: [] }, { quoted: mek });
 
         if (!m.quoted && (!m.mentionedJid || m.mentionedJid.length === 0)) {
-            return await sendGif(conn, from, "confused", "❓ You did not give me a user to remove!", [], mek);
+            return await conn.sendMessage(from, { text: "❓ You did not give me a user to remove!", mentions: [] }, { quoted: mek });
         }
         let users = m.mentionedJid[0] ? m.mentionedJid[0] : m.quoted ? m.quoted.sender : null;
-        if (!users) return await sendGif(conn, from, "confused", "⚠️ Couldn't determine target user.", [], mek);
+        if (!users) return await conn.sendMessage(from, { text: "⚠️ Couldn't determine target user.", mentions: [] }, { quoted: mek });
 
-        if (users === botNumber || users === botNumber2) return await sendGif(conn, from, "nope", "🤖 I can't kick myself!", [], mek);
+        if (users === botNumber || users === botNumber2) return await conn.sendMessage(from, { text: "🤖 I can't kick myself!", mentions: [] }, { quoted: mek });
         const self = conn.user.id.split(":")[0] + '@s.whatsapp.net';
-        if (users === self) return await sendGif(conn, from, "nope", "👑 That's the owner! I can't remove them.", [], mek);
+        if (users === self) return await conn.sendMessage(from, { text: "👑 That's the owner! I can't remove them.", mentions: [] }, { quoted: mek });
 
         await conn.groupParticipantsUpdate(from, [users], "remove");
 
         const caption = `*✅ Successfully removed @${users.split("@")[0]} from group.*`;
-        await sendGif(conn, from, "kick", caption, [users], mek);
+        await conn.sendMessage(from, { text: caption, mentions: [users] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to remove user. Something went wrong.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to remove user. Something went wrong.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -132,28 +52,28 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, isAdmin, isGroup, quoted, reply, botNumber2, botNumber }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to promote someone.", [], mek);
-        if (!isAdmin && !isCreator) return await sendGif(conn, from, "angry", "🔐 Only group admins or owner can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to promote someone.", mentions: [] }, { quoted: mek });
+        if (!isAdmin && !isCreator) return await conn.sendMessage(from, { text: "🔐 Only group admins or owner can use this command.", mentions: [] }, { quoted: mek });
 
         if (!m.quoted && (!m.mentionedJid || m.mentionedJid.length === 0)) {
-            return await sendGif(conn, from, "confused", "❓ You did not give me a user to promote!", [], mek);
+            return await conn.sendMessage(from, { text: "❓ You did not give me a user to promote!", mentions: [] }, { quoted: mek });
         }
         let users = m.mentionedJid[0] ? m.mentionedJid[0] : m.quoted ? m.quoted.sender : null;
-        if (!users) return await sendGif(conn, from, "confused", "⚠️ Couldn't determine target user.", [], mek);
+        if (!users) return await conn.sendMessage(from, { text: "⚠️ Couldn't determine target user.", mentions: [] }, { quoted: mek });
 
-        if (users === botNumber || users === botNumber2) return await sendGif(conn, from, "nope", "🤖 I can't promote myself!", [], mek);
+        if (users === botNumber || users === botNumber2) return await conn.sendMessage(from, { text: "🤖 I can't promote myself!", mentions: [] }, { quoted: mek });
         const self = conn.user.id.split(":")[0] + '@s.whatsapp.net';
-        if (users === self) return await sendGif(conn, from, "smug", "👑 Owner is already super admin!", [], mek);
+        if (users === self) return await conn.sendMessage(from, { text: "👑 Owner is already super admin!", mentions: [] }, { quoted: mek });
 
         await conn.groupParticipantsUpdate(from, [users], "promote");
 
         const caption = `*✅ Successfully Promoted @${users.split("@")[0]} to Admin.*`;
-        await sendGif(conn, from, "highfive", caption, [users], mek);
+        await conn.sendMessage(from, { text: caption, mentions: [users] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to promote. Something went wrong.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to promote. Something went wrong.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -167,28 +87,28 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, isAdmin, isGroup, quoted, reply, botNumber2, botNumber }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to demote someone.", [], mek);
-        if (!isAdmin && !isCreator) return await sendGif(conn, from, "angry", "🔐 Only group admins or owner can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to demote someone.", mentions: [] }, { quoted: mek });
+        if (!isAdmin && !isCreator) return await conn.sendMessage(from, { text: "🔐 Only group admins or owner can use this command.", mentions: [] }, { quoted: mek });
 
         if (!m.quoted && (!m.mentionedJid || m.mentionedJid.length === 0)) {
-            return await sendGif(conn, from, "confused", "❓ You did not give me a user to demote!", [], mek);
+            return await conn.sendMessage(from, { text: "❓ You did not give me a user to demote!", mentions: [] }, { quoted: mek });
         }
         let users = m.mentionedJid[0] ? m.mentionedJid[0] : m.quoted ? m.quoted.sender : null;
-        if (!users) return await sendGif(conn, from, "confused", "⚠️ Couldn't determine target user.", [], mek);
+        if (!users) return await conn.sendMessage(from, { text: "⚠️ Couldn't determine target user.", mentions: [] }, { quoted: mek });
 
-        if (users === botNumber || users === botNumber2) return await sendGif(conn, from, "nope", "🤖 I can't demote myself!", [], mek);
+        if (users === botNumber || users === botNumber2) return await conn.sendMessage(from, { text: "🤖 I can't demote myself!", mentions: [] }, { quoted: mek });
         const self = conn.user.id.split(":")[0] + '@s.whatsapp.net';
-        if (users === self) return await sendGif(conn, from, "nope", "👑 I can't demote the owner!", [], mek);
+        if (users === self) return await conn.sendMessage(from, { text: "👑 I can't demote the owner!", mentions: [] }, { quoted: mek });
 
         await conn.groupParticipantsUpdate(from, [users], "demote");
 
         const caption = `*✅ @${users.split("@")[0]} has been demoted to a normal member.*`;
-        await sendGif(conn, from, "pat", caption, [users], mek);
+        await conn.sendMessage(from, { text: caption, mentions: [users] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to demote. Something went wrong.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to demote. Something went wrong.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -202,9 +122,9 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, botNumber2, botNumber, isGroup, sender, metadata, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to remove members.", [], mek);
-        if (!isCreator) return await sendGif(conn, from, "angry", "🔐 Only bot owner can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to remove members.", mentions: [] }, { quoted: mek });
+        if (!isCreator) return await conn.sendMessage(from, { text: "🔐 Only bot owner can use this command.", mentions: [] }, { quoted: mek });
 
         const ignoreJids = [botNumber2, botNumber, sender];
         const groupData = metadata || await conn.groupMetadata(from);
@@ -212,14 +132,14 @@ cmd({
         const targets = participants.filter(p => !ignoreJids.includes(p.id));
         const jids = targets.map(p => p.id);
 
-        if (jids.length === 0) return await sendGif(conn, from, "shrug", "✅ No members to remove (everyone is excluded).", [], mek);
+        if (jids.length === 0) return await conn.sendMessage(from, { text: "✅ No members to remove (everyone is excluded).", mentions: [] }, { quoted: mek });
 
         await conn.groupParticipantsUpdate(from, jids, "remove");
-        await sendGif(conn, from, "yeet", `✅ Successfully removed ${jids.length} member${jids.length > 1 ? 's' : ''} from the group.`, [], mek);
+        await conn.sendMessage(from, { text: `✅ Successfully removed ${jids.length} member${jids.length > 1 ? 's' : ''} from the group.`, mentions: [] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to remove members. I may not have admin permission.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to remove members. I may not have admin permission.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -305,16 +225,16 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, isAdmin, isGroup, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to unmute the group.", [], mek);
-        if (!isAdmin && !isCreator) return await sendGif(conn, from, "angry", "🔐 Only group admins or owner can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to unmute the group.", mentions: [] }, { quoted: mek });
+        if (!isAdmin && !isCreator) return await conn.sendMessage(from, { text: "🔐 Only group admins or owner can use this command.", mentions: [] }, { quoted: mek });
 
         await conn.groupSettingUpdate(from, 'not_announcement');
-        await sendGif(conn, from, "happy", "*🔊 Group has been unmuted!*\nEveryone can send messages now.", [], mek);
+        await conn.sendMessage(from, { text: "*🔊 Group has been unmuted!*\nEveryone can send messages now.", mentions: [] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to unmute group. Something went wrong.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to unmute group. Something went wrong.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -328,16 +248,16 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, isAdmin, isGroup, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to mute the group.", [], mek);
-        if (!isAdmin && !isCreator) return await sendGif(conn, from, "angry", "🔐 Only group admins or owner can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to mute the group.", mentions: [] }, { quoted: mek });
+        if (!isAdmin && !isCreator) return await conn.sendMessage(from, { text: "🔐 Only group admins or owner can use this command.", mentions: [] }, { quoted: mek });
 
         await conn.groupSettingUpdate(from, 'announcement');
-        await sendGif(conn, from, "sleep", "*🔇 Group has been muted!*\nOnly admins can send messages now.", [], mek);
+        await conn.sendMessage(from, { text: "*🔇 Group has been muted!*\nOnly admins can send messages now.", mentions: [] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to mute group. Something went wrong.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to mute group. Something went wrong.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -382,7 +302,7 @@ cmd({
             teks += `${randomEmoji} @${mem.id.split('@')[0]}\n`;
         }
 
-        teks += "└──✪ JAWAD ┃ MD ✪──";
+        teks += "└──✪ SIGMA ┃ MD ✪──";
 
         conn.sendMessage(from, { text: teks, mentions: participants.map(a => a.id) }, { quoted: mek });
 
@@ -496,16 +416,16 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, isAdmin, isGroup, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to reset link.", [], mek);
-        if (!isAdmin && !isCreator) return await sendGif(conn, from, "angry", "🔐 Only admins can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to reset link.", mentions: [] }, { quoted: mek });
+        if (!isAdmin && !isCreator) return await conn.sendMessage(from, { text: "🔐 Only admins can use this command.", mentions: [] }, { quoted: mek });
 
         const newCode = await conn.groupRevokeInvite(from);
-        await sendGif(conn, from, "spin", `*✅ Link Reset Successful!*\n\n🔗 https://chat.whatsapp.com/${newCode}`, [], mek);
+        await conn.sendMessage(from, { text: `*✅ Link Reset Successful!*\n\n🔗 https://chat.whatsapp.com/${newCode}`, mentions: [] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to reset link.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to reset link.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -519,16 +439,16 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isGroup, isBotAdmin, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to get the invite link.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to get the invite link.", mentions: [] }, { quoted: mek });
         
         const inviteCode = await conn.groupInviteCode(from);
         const link = `https://chat.whatsapp.com/${inviteCode}`;
-        await sendGif(conn, from, "wave", `🔗 *Group Invite Link:*\n\n${link}`, [], mek);
+        await conn.sendMessage(from, { text: `🔗 *Group Invite Link:*\n\n${link}`, mentions: [] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to get group link. I may not have admin permission.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to get group link. I may not have admin permission.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -625,20 +545,20 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, isAdmin, isGroup, q, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to change group description.", [], mek);
-        if (!isAdmin && !isCreator) return await sendGif(conn, from, "angry", "🔐 Only admins can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to change group description.", mentions: [] }, { quoted: mek });
+        if (!isAdmin && !isCreator) return await conn.sendMessage(from, { text: "🔐 Only admins can use this command.", mentions: [] }, { quoted: mek });
         
-        if (!q) return await sendGif(conn, from, "confused", "❌ Please provide a new group description.\nExample: `gdesc Welcome to our group!`", [], mek);
+        if (!q) return await conn.sendMessage(from, { text: "❌ Please provide a new group description.\nExample: `gdesc Welcome to our group!`", mentions: [] }, { quoted: mek });
 
-        if (q.length > 500) return await sendGif(conn, from, "shocked", "⚠️ Description is too long (max 500 characters).", [], mek);
+        if (q.length > 500) return await conn.sendMessage(from, { text: "⚠️ Description is too long (max 500 characters).", mentions: [] }, { quoted: mek });
 
         await conn.groupUpdateDescription(from, q);
-        await sendGif(conn, from, "smile", "✅ Group description updated successfully!", [], mek);
+        await conn.sendMessage(from, { text: "✅ Group description updated successfully!", mentions: [] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to update group description.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to update group description.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -652,20 +572,20 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, isBotAdmin, isAdmin, isGroup, q, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ This command only works in groups.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I must be admin to change group name.", [], mek);
-        if (!isAdmin && !isCreator) return await sendGif(conn, from, "angry", "🔐 Only admins can use this command.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ This command only works in groups.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I must be admin to change group name.", mentions: [] }, { quoted: mek });
+        if (!isAdmin && !isCreator) return await conn.sendMessage(from, { text: "🔐 Only admins can use this command.", mentions: [] }, { quoted: mek });
         
-        if (!q) return await sendGif(conn, from, "confused", "❌ Please provide a new group name.\nExample: `gname My New Group`", [], mek);
+        if (!q) return await conn.sendMessage(from, { text: "❌ Please provide a new group name.\nExample: `gname My New Group`", mentions: [] }, { quoted: mek });
 
-        if (q.length > 100) return await sendGif(conn, from, "shocked", "⚠️ Group name is too long (max 100 characters).", [], mek);
+        if (q.length > 100) return await conn.sendMessage(from, { text: "⚠️ Group name is too long (max 100 characters).", mentions: [] }, { quoted: mek });
 
         await conn.groupUpdateSubject(from, q);
-        await sendGif(conn, from, "smile", `✅ Group name changed to: *${q}*`, [], mek);
+        await conn.sendMessage(from, { text: `✅ Group name changed to: *${q}*`, mentions: [] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to update group name.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to update group name.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -984,16 +904,16 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isGroup, isCreator, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "❗ This command can only be used in *groups*.", [], mek);
-        if (!isCreator) return await sendGif(conn, from, "angry", "❗ This command can only be used by my *owner*.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "❗ This command can only be used in *groups*.", mentions: [] }, { quoted: mek });
+        if (!isCreator) return await conn.sendMessage(from, { text: "❗ This command can only be used by my *owner*.", mentions: [] }, { quoted: mek });
 
-        await sendGif(conn, from, "wave", `👋 *Goodbye everyone!* I am leaving the group now. Thanks for having me here! ❤️`, [], mek);
+        await conn.sendMessage(from, { text: `👋 *Goodbye everyone!* I am leaving the group now. Thanks for having me here! ❤️`, mentions: [] }, { quoted: mek });
         await sleep(1500);
         await conn.groupLeave(from);
 
     } catch (e) {
         console.error(e);
-        await sendGif(conn, from, "cry", `❌ Error: ${e.message}`, [], mek);
+        await conn.sendMessage(from, { text: `❌ Error: ${e.message}`, mentions: [] }, { quoted: mek });
     }
 });
 
@@ -1007,7 +927,7 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, q, quoted, reply }) => {
     try {
-        if (!isCreator) return await sendGif(conn, from, "angry", "🔐 Only bot owner can use this command.", [], mek);
+        if (!isCreator) return await conn.sendMessage(from, { text: "🔐 Only bot owner can use this command.", mentions: [] }, { quoted: mek });
         
         let link;
 
@@ -1021,23 +941,23 @@ cmd({
             if (linkMatch) link = linkMatch[1];
         }
 
-        if (!link) return await sendGif(conn, from, "confused", "❌ Please provide a valid WhatsApp group invite link.\nExample: join https://chat.whatsapp.com/ABC123XYZ", [], mek);
+        if (!link) return await conn.sendMessage(from, { text: "❌ Please provide a valid WhatsApp group invite link.\nExample: join https://chat.whatsapp.com/ABC123XYZ", mentions: [] }, { quoted: mek });
 
         link = link.split('?')[0];
 
         try {
             await conn.groupAcceptInvite(link);
-            await sendGif(conn, from, "highfive", "✅ Successfully joined the group!", [], mek);
+            await conn.sendMessage(from, { text: "✅ Successfully joined the group!", mentions: [] }, { quoted: mek });
         } catch (err) {
-            if (err.message?.includes("already")) await sendGif(conn, from, "smug", "ℹ️ I'm already in this group.", [], mek);
-            else if (err.message?.includes("expired")) await sendGif(conn, from, "cry", "❌ This link has expired or been reset.", [], mek);
-            else if (err.message?.includes("invalid")) await sendGif(conn, from, "nope", "❌ Invalid group link.", [], mek);
-            else await sendGif(conn, from, "cry", "❌ Failed to join group: " + (err.message || "Unknown error"), [], mek);
+            if (err.message?.includes("already")) await conn.sendMessage(from, { text: "ℹ️ I'm already in this group.", mentions: [] }, { quoted: mek });
+            else if (err.message?.includes("expired")) await conn.sendMessage(from, { text: "❌ This link has expired or been reset.", mentions: [] }, { quoted: mek });
+            else if (err.message?.includes("invalid")) await conn.sendMessage(from, { text: "❌ Invalid group link.", mentions: [] }, { quoted: mek });
+            else await conn.sendMessage(from, { text: "❌ Failed to join group: " + (err.message || "Unknown error"), mentions: [] }, { quoted: mek });
         }
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ An error occurred while processing the command.", [], mek);
+        await conn.sendMessage(from, { text: "❌ An error occurred while processing the command.", mentions: [] }, { quoted: mek });
     }
 });
 
@@ -1051,17 +971,17 @@ cmd({
     react: "📨"
 }, async (conn, mek, m, { from, args, isGroup, isBotAdmin, isCreator, isAdmin, reply }) => {
     try {
-        if (!isGroup) return await sendGif(conn, from, "bored", "⚠️ Group only.", [], mek);
-        if (!isBotAdmin) return await sendGif(conn, from, "cry", "❌ I need admin.", [], mek);
-        if (!isCreator && !isAdmin) return await sendGif(conn, from, "angry", "🔐 Admins only.", [], mek);
+        if (!isGroup) return await conn.sendMessage(from, { text: "⚠️ Group only.", mentions: [] }, { quoted: mek });
+        if (!isBotAdmin) return await conn.sendMessage(from, { text: "❌ I need admin.", mentions: [] }, { quoted: mek });
+        if (!isCreator && !isAdmin) return await conn.sendMessage(from, { text: "🔐 Admins only.", mentions: [] }, { quoted: mek });
         
         if (!args[0]) {
             const code = await conn.groupInviteCode(from);
-            return await sendGif(conn, from, "wave", `🔗 Group Link:\nhttps://chat.whatsapp.com/${code}`, [], mek);
+            return await conn.sendMessage(from, { text: `🔗 Group Link:\nhttps://chat.whatsapp.com/${code}`, mentions: [] }, { quoted: mek });
         }
 
         let number = args[0].replace(/[^0-9]/g, '');
-        if (number.length < 10) return await sendGif(conn, from, "confused", "⚠️ Invalid number.", [], mek);
+        if (number.length < 10) return await conn.sendMessage(from, { text: "⚠️ Invalid number.", mentions: [] }, { quoted: mek });
         
         let jid = number + "@s.whatsapp.net";
         const metadata = await conn.groupMetadata(from);
@@ -1069,10 +989,10 @@ cmd({
         const link = `https://chat.whatsapp.com/${code}`;
         
         await conn.sendMessage(jid, { text: `📨 *You're invited to join ${metadata.subject}*\n\n🔗 ${link}\n\n👤 Invited by: @${m.sender.split('@')[0]}` });
-        await sendGif(conn, from, "highfive", `📨 Invite sent to @${number}`, [jid], mek);
+        await conn.sendMessage(from, { text: `📨 Invite sent to @${number}`, mentions: [jid] }, { quoted: mek });
 
     } catch (err) {
         console.error(err);
-        await sendGif(conn, from, "cry", "❌ Failed to send invite.", [], mek);
+        await conn.sendMessage(from, { text: "❌ Failed to send invite.", mentions: [] }, { quoted: mek });
     }
 });
