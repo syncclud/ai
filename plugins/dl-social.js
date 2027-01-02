@@ -714,16 +714,24 @@ cmd({
     react: "⬇️",
     desc: "Download TikTok videos",
     category: "download",
-    use: ".tt <TikTok link>",
+    use: ".tt <TikTok link or keywords>",
     filename: __filename
 }, async (conn, mek, m, { from, reply, text, userConfig }) => {
     try {
-        if (!text || !text.includes('tiktok.com')) {
-            return reply("⚠️ *Invalid TikTok link.*\n\nMake sure it looks like:\nhttps://vt.tiktok.com/xxxxx\nor\nhttps://www.tiktok.com/@user/video/xxxxx");
+        if (!text) {
+            return reply("⚠️ *Give a TikTok link or keywords.*\n\nExample:\n.tt https://vt.tiktok.com/xxxxx\nor\n.tt funny cat");
         }
         const match = text.match(/https?:\/\/(?:www\.|vm\.|vt\.|m\.)?tiktok\.com\/[^\s]+/i);
-        if (!match) return reply("⚠️ *Invalid TikTok link format.*\n\nMake sure it looks like:\nhttps://vt.tiktok.com/xxxxx");
-        const ttUrl = match[0];
+        let ttUrl;
+        if (match) {
+            ttUrl = match[0].split('?')[0];
+        } else {
+            const search = await axios.get(`https://xjawadtech.vercel.app/ttsearch?q=${encodeURIComponent(text)}&key=${Pubg}`, { timeout: 20000 });
+            if (!search.data?.status || !search.data?.results?.length) {
+                return reply(`❌ No results found for "${text}". Please try different keywords.`);
+            }
+            ttUrl = search.data.results[0].url.split('?')[0];
+        }
 
         const BOT_NAME = userConfig?.BOT_NAME || config.BOT_NAME || "Bot";
         await conn.sendMessage(from, { react: { text: '⏳', key: m.key } });
