@@ -1,75 +1,8 @@
 import { fileURLToPath } from 'url';
 import axios from 'axios';
-import fs from 'fs';
-import path from 'path';
-import { tmpdir } from 'os';
-import { randomBytes } from 'crypto';
-import ffmpeg from 'fluent-ffmpeg';
-import ffmpegPath from '@ffmpeg-installer/ffmpeg';
 import { cmd } from '../command.js';
 
 const __filename = fileURLToPath(import.meta.url);
-ffmpeg.setFfmpegPath(ffmpegPath.path);
-
-// ========== ENCODED API URLS ==========
-const FIRST_ENCODED_API_URL = 'aHR0cHM6Ly9uZWtvcy5iZXN0L2FwaS92Mi8=';
-const FIRST_API_URL = Buffer.from(FIRST_ENCODED_API_URL, 'base64').toString('utf-8');
-
-const SECOND_ENCODED_API_URL = 'aHR0cHM6Ly9hcGkucHVycmJvdC5zaXRlL3YyL2ltZy9zZncv';
-const SECOND_API_URL = Buffer.from(SECOND_ENCODED_API_URL, 'base64').toString('utf-8');
-
-const THIRD_ENCODED_API_URL = 'aHR0cHM6Ly9hcGkub3Rha3VnaWZzLnh5ei9naWY/cmVhY3Rpb249';
-const THIRD_API_URL = Buffer.from(THIRD_ENCODED_API_URL, 'base64').toString('utf-8');
-
-const FOURTH_ENCODED_API_URL = 'aHR0cHM6Ly9uZWtvcy5saWZlL2FwaS92Mi9pbWcv';
-const FOURTH_API_URL = Buffer.from(FOURTH_ENCODED_API_URL, 'base64').toString('utf-8');
-
-// ========== GET GIF — tries all APIs with same action ==========
-async function getGifX(action) {
-    const sources = [
-        async () => {
-            const r = await axios.get(`${FIRST_API_URL}${action}`);
-            return r.data?.results?.[0]?.url || null;
-        },
-        async () => {
-            const r = await axios.get(`${SECOND_API_URL}${action}/gif`);
-            return (r.data?.error === false && r.data?.link) ? r.data.link : null;
-        },
-        async () => {
-            const r = await axios.get(`${THIRD_API_URL}${action}`);
-            return r.data?.url || null;
-        },
-        async () => {
-            const r = await axios.get(`${FOURTH_API_URL}${action}`);
-            return r.data?.url || null;
-        }
-    ];
-    for (const src of sources) {
-        try {
-            const url = await src();
-            if (url) return url;
-        } catch (_) {}
-    }
-    throw new Error('No reaction GIF source available.');
-}
-
-// ========== GIF → VIDEO ==========
-async function gifToVideo(gifBuffer) {
-    const id = randomBytes(6).toString('hex');
-    const gifPath = path.join(tmpdir(), `${id}.gif`);
-    const mp4Path = path.join(tmpdir(), `${id}.mp4`);
-    fs.writeFileSync(gifPath, gifBuffer);
-    await new Promise((res, rej) => {
-        ffmpeg(gifPath)
-            .outputOptions(['-movflags faststart','-pix_fmt yuv420p','-vf scale=trunc(iw/2)*2:trunc(ih/2)*2'])
-            .on('error', () => rej(new Error('Could not process GIF to video.')))
-            .on('end', res)
-            .save(mp4Path);
-    });
-    const v = fs.readFileSync(mp4Path);
-    fs.unlinkSync(gifPath); fs.unlinkSync(mp4Path);
-    return v;
-}
 
 // ==================== LURK COMMAND ====================
 cmd({
@@ -89,11 +22,11 @@ cmd({
             ? `${sender} is lurking @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is lurking everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("lurk");
+        let url = (await axios.get('https://jawadx-api.onrender.com/stare')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -132,9 +65,9 @@ cmd({
         const randomIndex = Math.floor(Math.random() * eligibleParticipants.length);
         const randomPair = eligibleParticipants[randomIndex];
 
-        let url = await getGifX("hug");
+        let url = (await axios.get('https://jawadx-api.onrender.com/hug')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         const message = `💍 *Shadi Mubarak!* 💒\n\n👰 @${sender.split("@")[0]} + 🤵 @${randomPair.split("@")[0]}\n\nMay you both live happily ever after! 💖`;
 
@@ -172,11 +105,11 @@ cmd({
             ? `${sender} shot @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} shot everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("shoot");
+        let url = (await axios.get('https://jawadx-api.onrender.com/punch')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -207,11 +140,11 @@ cmd({
             ? `${sender} is sleeping with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is sleeping!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("sleep");
+        let url = (await axios.get('https://jawadx-api.onrender.com/sleep')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -242,11 +175,11 @@ cmd({
             ? `${sender} clapped for @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} clapped for everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("clap");
+        let url = (await axios.get('https://jawadx-api.onrender.com/clap')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -277,11 +210,11 @@ cmd({
             ? `${sender} shrugged at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} shrugged at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("shrug");
+        let url = (await axios.get('https://jawadx-api.onrender.com/wave')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -312,11 +245,11 @@ cmd({
             ? `${sender} is staring at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is staring at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("stare");
+        let url = (await axios.get('https://jawadx-api.onrender.com/stare')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -347,11 +280,11 @@ cmd({
             ? `${sender} waved at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is waving at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("wave");
+        let url = (await axios.get('https://jawadx-api.onrender.com/wave')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -382,11 +315,11 @@ cmd({
             ? `${sender} poked @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} poked everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("poke");
+        let url = (await axios.get('https://jawadx-api.onrender.com/poke')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -417,11 +350,11 @@ cmd({
             ? `${sender} is confused by @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is confused!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("confused");
+        let url = (await axios.get('https://jawadx-api.onrender.com/facepalm')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -452,11 +385,11 @@ cmd({
             ? `${sender} smiled at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is smiling at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("smile");
+        let url = (await axios.get('https://jawadx-api.onrender.com/smile')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -487,11 +420,11 @@ cmd({
             ? `${sender} pecked @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} pecked everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("peck");
+        let url = (await axios.get('https://jawadx-api.onrender.com/kiss')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -522,11 +455,11 @@ cmd({
             ? `${sender} winked at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is winking at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("wink");
+        let url = (await axios.get('https://jawadx-api.onrender.com/wink')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -557,11 +490,11 @@ cmd({
             ? `${sender} is sipping with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is sipping!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("sip");
+        let url = (await axios.get('https://jawadx-api.onrender.com/nom')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -592,11 +525,11 @@ cmd({
             ? `${sender} is blushing at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is blushing!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("blush");
+        let url = (await axios.get('https://jawadx-api.onrender.com/blush')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -627,11 +560,11 @@ cmd({
             ? `${sender} is smug at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is feeling smug!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("smug");
+        let url = (await axios.get('https://jawadx-api.onrender.com/cool')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -662,11 +595,11 @@ cmd({
             ? `${sender} tickled @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} tickled everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("tickle");
+        let url = (await axios.get('https://jawadx-api.onrender.com/poke')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -697,11 +630,11 @@ cmd({
             ? `${sender} yeeted @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is yeeting everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("yeet");
+        let url = (await axios.get('https://jawadx-api.onrender.com/punch')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -732,11 +665,11 @@ cmd({
             ? `${sender} is thinking about @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is thinking!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("think");
+        let url = (await axios.get('https://jawadx-api.onrender.com/stare')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -767,11 +700,11 @@ cmd({
             ? `${sender} gave a high-five to @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is high-fiving everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("highfive");
+        let url = (await axios.get('https://jawadx-api.onrender.com/clap')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -802,11 +735,11 @@ cmd({
             ? `${sender} is feeding @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is feeding everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("feed");
+        let url = (await axios.get('https://jawadx-api.onrender.com/nom')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -837,11 +770,11 @@ cmd({
             ? `${sender} bit @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is biting everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("bite");
+        let url = (await axios.get('https://jawadx-api.onrender.com/bite')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -872,11 +805,11 @@ cmd({
             ? `${sender} teehee'd at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} teehee'd at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("teehee");
+        let url = (await axios.get('https://jawadx-api.onrender.com/laugh')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -907,11 +840,11 @@ cmd({
             ? `${sender} is shocked by @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is shocked!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("shocked");
+        let url = (await axios.get('https://jawadx-api.onrender.com/scared')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -942,11 +875,11 @@ cmd({
             ? `${sender} bleh'd at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} bleh'd at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("bleh");
+        let url = (await axios.get('https://jawadx-api.onrender.com/pout')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -977,11 +910,11 @@ cmd({
             ? `${sender} is bored by @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is bored!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("bored");
+        let url = (await axios.get('https://jawadx-api.onrender.com/sleep')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1012,11 +945,11 @@ cmd({
             ? `${sender} is nomming @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is nomming everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("nom");
+        let url = (await axios.get('https://jawadx-api.onrender.com/nom')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1047,11 +980,11 @@ cmd({
             ? `${sender} nya'd at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} nya'd at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("nya");
+        let url = (await axios.get('https://jawadx-api.onrender.com/blush')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1082,11 +1015,11 @@ cmd({
             ? `${sender} yawned at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} yawned at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("yawn");
+        let url = (await axios.get('https://jawadx-api.onrender.com/sleep')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1117,11 +1050,11 @@ cmd({
             ? `${sender} facepalmed at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} facepalmed at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("facepalm");
+        let url = (await axios.get('https://jawadx-api.onrender.com/facepalm')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1152,11 +1085,11 @@ cmd({
             ? `${sender} cuddled @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is cuddling everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("cuddle");
+        let url = (await axios.get('https://jawadx-api.onrender.com/cuddle')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1187,11 +1120,11 @@ cmd({
             ? `${sender} kicked @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} kicked everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("kick");
+        let url = (await axios.get('https://jawadx-api.onrender.com/punch')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1222,11 +1155,11 @@ cmd({
             ? `${sender} is happy with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is happy!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("happy");
+        let url = (await axios.get('https://jawadx-api.onrender.com/happy')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1257,11 +1190,11 @@ cmd({
             ? `${sender} carried @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} carried everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("carry");
+        let url = (await axios.get('https://jawadx-api.onrender.com/hug')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1292,11 +1225,11 @@ cmd({
             ? `${sender} hugged @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is hugging everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("hug");
+        let url = (await axios.get('https://jawadx-api.onrender.com/hug')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1327,11 +1260,11 @@ cmd({
             ? `${sender} kabedon'd @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} kabedon'd everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("kabedon");
+        let url = (await axios.get('https://jawadx-api.onrender.com/cuddle')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1362,11 +1295,11 @@ cmd({
             ? `${sender} called @${mentionedUser.split("@")[0]} baka`
             : isGroup
             ? `${sender} called everyone baka!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("baka");
+        let url = (await axios.get('https://jawadx-api.onrender.com/mad')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1397,11 +1330,11 @@ cmd({
             ? `${sender} bonked @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} bonked everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("bonk");
+        let url = (await axios.get('https://jawadx-api.onrender.com/slap')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1432,11 +1365,11 @@ cmd({
             ? `${sender} patted @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is patting everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("pat");
+        let url = (await axios.get('https://jawadx-api.onrender.com/pat')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1467,11 +1400,11 @@ cmd({
             ? `${sender} is angry at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is angry!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("angry");
+        let url = (await axios.get('https://jawadx-api.onrender.com/mad')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1502,11 +1435,11 @@ cmd({
             ? `${sender} spun @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} spun everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("spin");
+        let url = (await axios.get('https://jawadx-api.onrender.com/dance')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1537,11 +1470,11 @@ cmd({
             ? `${sender} shook @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} shook everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("shake");
+        let url = (await axios.get('https://jawadx-api.onrender.com/wave')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1572,11 +1505,11 @@ cmd({
             ? `${sender} ran from @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} ran from everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("run");
+        let url = (await axios.get('https://jawadx-api.onrender.com/dance')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1607,11 +1540,11 @@ cmd({
             ? `${sender} nodded at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} nodded at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("nod");
+        let url = (await axios.get('https://jawadx-api.onrender.com/thumbsup')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1642,11 +1575,11 @@ cmd({
             ? `${sender} said nope to @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} said nope to everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("nope");
+        let url = (await axios.get('https://jawadx-api.onrender.com/mad')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1677,11 +1610,11 @@ cmd({
             ? `${sender} kissed @${mentionedUser.split("@")[0]} 🥰`
             : isGroup
             ? `${sender} kissed everyone! 💋`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("kiss");
+        let url = (await axios.get('https://jawadx-api.onrender.com/kiss')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1712,11 +1645,11 @@ cmd({
             ? `${sender} danced with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is dancing with everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("dance");
+        let url = (await axios.get('https://jawadx-api.onrender.com/dance')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1747,11 +1680,11 @@ cmd({
             ? `${sender} punched @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} punched everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("punch");
+        let url = (await axios.get('https://jawadx-api.onrender.com/punch')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1782,11 +1715,11 @@ cmd({
             ? `${sender} shook hands with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} shook hands with everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("handshake");
+        let url = (await axios.get('https://jawadx-api.onrender.com/handhold')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1817,11 +1750,11 @@ cmd({
             ? `${sender} slapped @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} slapped everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("slap");
+        let url = (await axios.get('https://jawadx-api.onrender.com/slap')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1852,11 +1785,11 @@ cmd({
             ? `${sender} is crying over @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is crying!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("cry");
+        let url = (await axios.get('https://jawadx-api.onrender.com/cry')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1887,11 +1820,11 @@ cmd({
             ? `${sender} pouted at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} pouted at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("pout");
+        let url = (await axios.get('https://jawadx-api.onrender.com/pout')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1922,11 +1855,11 @@ cmd({
             ? `${sender} blew a kiss to @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} blew kisses to everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("blowkiss");
+        let url = (await axios.get('https://jawadx-api.onrender.com/kiss')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1957,11 +1890,11 @@ cmd({
             ? `${sender} is holding hands with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} wants to hold hands with everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("handhold");
+        let url = (await axios.get('https://jawadx-api.onrender.com/handhold')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -1992,11 +1925,11 @@ cmd({
             ? `${sender} saluted @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} saluted everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("salute");
+        let url = (await axios.get('https://jawadx-api.onrender.com/thumbsup')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2027,11 +1960,11 @@ cmd({
             ? `${sender} gave a thumbs up to @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} gave a thumbs up to everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("thumbsup");
+        let url = (await axios.get('https://jawadx-api.onrender.com/thumbsup')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2062,11 +1995,11 @@ cmd({
             ? `${sender} laughed at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is laughing at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("laugh");
+        let url = (await axios.get('https://jawadx-api.onrender.com/laugh')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2097,11 +2030,11 @@ cmd({
             ? `${sender} flipped a table on @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} flipped a table on everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("tableflip");
+        let url = (await axios.get('https://jawadx-api.onrender.com/mad')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2132,11 +2065,11 @@ cmd({
             ? `${sender} agreed with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} agreed with everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("nod");
+        let url = (await axios.get('https://jawadx-api.onrender.com/thumbsup')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2167,11 +2100,11 @@ cmd({
             ? `${sender} said no to @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} said no to everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("nope");
+        let url = (await axios.get('https://jawadx-api.onrender.com/mad')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2202,11 +2135,11 @@ cmd({
             ? `${sender} stopped @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} stopped everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("nope");
+        let url = (await axios.get('https://jawadx-api.onrender.com/mad')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2237,11 +2170,11 @@ cmd({
             ? `${sender} apologized to @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} apologized to everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("cry");
+        let url = (await axios.get('https://jawadx-api.onrender.com/cry')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2272,11 +2205,11 @@ cmd({
             ? `${sender} is sad with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is sad!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("cry");
+        let url = (await axios.get('https://jawadx-api.onrender.com/cry')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2307,11 +2240,11 @@ cmd({
             ? `${sender} is scared of @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is scared!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("shocked");
+        let url = (await axios.get('https://jawadx-api.onrender.com/scared')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2342,11 +2275,11 @@ cmd({
             ? `${sender} is surprised by @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is surprised!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("shocked");
+        let url = (await axios.get('https://jawadx-api.onrender.com/scared')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2377,11 +2310,11 @@ cmd({
             ? `${sender} is tired of @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is tired!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("yawn");
+        let url = (await axios.get('https://jawadx-api.onrender.com/sleep')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2412,11 +2345,11 @@ cmd({
             ? `${sender} sighed at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} sighed at everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("bored");
+        let url = (await axios.get('https://jawadx-api.onrender.com/sleep')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2447,11 +2380,11 @@ cmd({
             ? `${sender} is shy with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is feeling shy!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("blush");
+        let url = (await axios.get('https://jawadx-api.onrender.com/blush')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2482,11 +2415,11 @@ cmd({
             ? `${sender} nuzzled @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is nuzzling everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("cuddle");
+        let url = (await axios.get('https://jawadx-api.onrender.com/cuddle')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2517,11 +2450,11 @@ cmd({
             ? `${sender} is cool with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is cool with everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("smug");
+        let url = (await axios.get('https://jawadx-api.onrender.com/cool')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2552,11 +2485,11 @@ cmd({
             ? `${sender} celebrates with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is celebrating with everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("happy");
+        let url = (await axios.get('https://jawadx-api.onrender.com/happy')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2587,11 +2520,11 @@ cmd({
             ? `${sender} is happy with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is celebrating with everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("happy");
+        let url = (await axios.get('https://jawadx-api.onrender.com/happy')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2622,11 +2555,11 @@ cmd({
             ? `${sender} headbangs with @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is headbanging!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("dance");
+        let url = (await axios.get('https://jawadx-api.onrender.com/dance')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2657,11 +2590,11 @@ cmd({
             ? `${sender} nosebleeds at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is nosebleeding!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("shocked");
+        let url = (await axios.get('https://jawadx-api.onrender.com/scared')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2692,11 +2625,11 @@ cmd({
             ? `${sender} is bullying @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is bullying everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("angry");
+        let url = (await axios.get('https://jawadx-api.onrender.com/mad')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2727,11 +2660,11 @@ cmd({
             ? `${sender} thinks @${mentionedUser.split("@")[0]} is cringe`
             : isGroup
             ? `${sender} finds everyone cringe`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("facepalm");
+        let url = (await axios.get('https://jawadx-api.onrender.com/facepalm')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2762,11 +2695,11 @@ cmd({
             ? `${sender} killed @${mentionedUser.split("@")[0]} 💀`
             : isGroup
             ? `${sender} killed everyone! 💀`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("slap");
+        let url = (await axios.get('https://jawadx-api.onrender.com/slap')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2797,11 +2730,11 @@ cmd({
             ? `${sender} awoos at @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is awooing everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("run");
+        let url = (await axios.get('https://jawadx-api.onrender.com/dance')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
@@ -2832,11 +2765,11 @@ cmd({
             ? `${sender} glomped @${mentionedUser.split("@")[0]}`
             : isGroup
             ? `${sender} is glomping everyone!`
-            : `> © Powered By JawadTechX 🖤`;
+            : `> © Powered By SIGMA-MD 🖤`;
 
-        let url = await getGifX("hug");
+        let url = (await axios.get('https://jawadx-api.onrender.com/hug')).data.url;
         let gifBuffer = (await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 })).data;
-        let videoBuffer = await gifToVideo(Buffer.from(gifBuffer));
+        let videoBuffer = Buffer.from(gifBuffer);
 
         await conn.sendMessage(
             mek.chat,
