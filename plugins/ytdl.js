@@ -12,12 +12,8 @@ const Jawi1 = "https://xjawadtech.onrender.com";
 const Jawi2 = "https://xjawadtech.vercel.app";
 const API_KEY = Pubg;
 
-const YTS_TIMEOUT = 15000;
-const AUDIO_TIMEOUT = 30000;
-const VIDEO_FETCH_TIMEOUT = 60000;
-const VIDEO_DOWNLOAD_TIMEOUT = 300000;
-const DOC_SIZE_LIMIT_MB = 150;
-const MIN_VALID_SIZE_BYTES = 10000;
+const YTS_API_TIMEOUT = 15000;
+const DOC_SIZE_LIMIT_MB = 198;
 
 function getBotName(userConfig) {
     return userConfig?.BOT_NAME || global?.config?.BOT_NAME || "JawadTechX";
@@ -55,36 +51,228 @@ function sanitizeTitle(title) {
     return String(title || "video").replace(/[\\/:*?"<>|]/g, "_").slice(0, 180);
 }
 
-function apiToVid(data) {
-    if (!data || data.status !== true || !data.results?.length) return null;
-    const r = data.results[0];
-    if (!r || !r.url) return null;
-    return {
-        title: r.title || null,
-        url: r.url,
-        thumbnail: r.thumbnail || null,
-        timestamp: r.timestamp || null,
-        views: r.views ?? null,
-        author: r.author?.name ? { name: r.author.name } : null,
-        videoId: r.videoId || null
-    };
+// ============================================
+// SEARCH — package first, API fallback
+// ============================================
+async function searchYouTube(query) {
+    try {
+        const { default: yts } = await import('yt-search');
+        const search = await yts(query);
+        const v = search?.videos?.[0];
+        if (!v) return null;
+        return {
+            title: v.title || null,
+            url: v.url,
+            thumbnail: v.thumbnail || null,
+            timestamp: v.timestamp || null,
+            views: v.views ?? null,
+            author: v.author?.name ? { name: v.author.name } : null,
+            videoId: v.videoId || null
+        };
+    } catch (_) {}
+
+    try {
+        const apiUrl = `${Jawi2}/yts?q=${encodeURIComponent(query)}&key=${API_KEY}`;
+        const { data } = await axios.get(apiUrl, { timeout: YTS_API_TIMEOUT });
+        const r = data?.results?.[0];
+        if (!r || !r.url) return null;
+        return {
+            title: r.title || null,
+            url: r.url,
+            thumbnail: r.thumbnail || null,
+            timestamp: r.timestamp || null,
+            views: r.views ?? null,
+            author: r.author?.name ? { name: r.author.name } : null,
+            videoId: r.videoId || null
+        };
+    } catch (_) {
+        return null;
+    }
 }
 
-function mapApiResultToVid(r) {
-    return {
-        title: r.title,
-        url: r.url,
-        thumbnail: r.thumbnail,
-        timestamp: r.timestamp || '-',
-        seconds: r.seconds || 0,
-        views: r.views || 0,
-        viewsText: r.viewsText || (r.views ? r.views.toLocaleString() : 'N/A'),
-        author: { name: r.author?.name || 'Unknown', url: r.author?.url || '' },
-        description: r.description || '',
-        ago: r.ago || ''
-    };
+async function getVideoByUrl(url, videoId) {
+    try {
+        const { default: yts } = await import('yt-search');
+        const v = await yts({ videoId });
+        if (v) {
+            return {
+                title: v.title || null,
+                url: v.url,
+                thumbnail: v.thumbnail || null,
+                timestamp: v.timestamp || null,
+                views: v.views ?? null,
+                author: v.author?.name ? { name: v.author.name } : null,
+                videoId: v.videoId || null
+            };
+        }
+    } catch (_) {}
+
+    try {
+        const apiUrl = `${Jawi2}/yts?url=${encodeURIComponent(url)}&key=${API_KEY}`;
+        const { data } = await axios.get(apiUrl, { timeout: YTS_API_TIMEOUT });
+        const r = data?.results?.[0];
+        if (r && r.url) {
+            return {
+                title: r.title || null,
+                url: r.url,
+                thumbnail: r.thumbnail || null,
+                timestamp: r.timestamp || null,
+                views: r.views ?? null,
+                author: r.author?.name ? { name: r.author.name } : null,
+                videoId: r.videoId || null
+            };
+        }
+    } catch (_) {}
+
+    return null;
 }
 
+async function getVideoInfo(text) {
+    const isUrl = text.startsWith('http://') || text.startsWith('https://');
+
+    if (isUrl) {
+        const videoId = getVideoId(text);
+        if (!videoId) return { error: "❌ Invalid YouTube URL!" };
+        const vid = await getVideoByUrl(text, videoId);
+        if (vid) return { vid, url: vid.url };
+        return { error: "❌ No results found!" };
+    }
+
+    const vid = await searchYouTube(text);
+    if (vid) return { vid, url: vid.url };
+    return { error: "❌ No results found!" };
+}
+
+// ============================================
+// AUDIO
+// ============================================
+async function fetchAudioFrom(base, url) {
+    try {
+        const apiUrl = `${base}/ytmp3?url=${encodeURIComponent(url)}&key=${API_KEY}`;
+        const { data } = await axios.get(apiUrl, { timeout: 30000 });
+        const downloadUrl = data?.downloadUrl || data?.download || data?.link;
+        const ok = data?.success === true || data?.ok === true || data?.status === true;
+        if (ok && downloadUrl) return downloadUrl;
+    } catch (_) {}
+    return null;
+}
+
+async function getAudioUrl(url) {
+    const a = await fetchAudioFrom(Jawi1, url);
+    if (a) return a;
+    return await fetchAudioFrom(Jawi2, url);
+}
+
+async function sendAudioDirect(conn, from, mek, vid, titleOverride) {
+    const title = titleOverride || vid.title;
+    const audioUrl = await getAudioUrl(vid.url);
+    if (!audioUrl) return false;
+
+    try {
+        await conn.sendMessage(from, {
+            audio: { url: audioUrl },
+            mimetype: "audio/mpeg",
+            fileName: `${title}.mp3`,
+            ptt: false
+        }, { quoted: mek });
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+// ============================================
+// VIDEO — patient fetch
+// ============================================
+async function fetchVideoFrom(base, url) {
+    const maxAttempts = 4;
+    const attemptTimeout = 60000;
+    const waitBetweenMs = 5000;
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            const apiUrl = `${base}/ytmp4?url=${encodeURIComponent(url)}&key=${API_KEY}`;
+            const { data } = await axios.get(apiUrl, {
+                timeout: attemptTimeout,
+                headers: { "User-Agent": "Mozilla/5.0" }
+            });
+
+            const downloadUrl = data?.downloadUrl || data?.download;
+            const ok = data?.success === true || data?.ok === true;
+
+            if (ok && downloadUrl) {
+                return {
+                    downloadUrl,
+                    format: data.format || 'mp4',
+                    quality: data.quality || '360p',
+                    title: data.title || null
+                };
+            }
+            lastError = new Error('API responded without a download link');
+        } catch (e) {
+            lastError = e;
+        }
+
+        if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, waitBetweenMs));
+        }
+    }
+    throw lastError || new Error('Video API failed after all attempts');
+}
+
+async function fetchAndDownloadVideo(url, vid) {
+    try {
+        const fromJawi1 = await fetchVideoFrom(Jawi1, url);
+        return {
+            downloadUrl: fromJawi1.downloadUrl,
+            format: fromJawi1.format,
+            quality: fromJawi1.quality,
+            title: fromJawi1.title || vid.title
+        };
+    } catch (_) {}
+
+    try {
+        const fromJawi2 = await fetchVideoFrom(Jawi2, url);
+        return {
+            downloadUrl: fromJawi2.downloadUrl,
+            format: fromJawi2.format,
+            quality: fromJawi2.quality,
+            title: fromJawi2.title || vid.title
+        };
+    } catch (_) {}
+
+    return null;
+}
+
+// ============================================
+// SEND FROM DISK — size-based: ≤198MB video, >198MB document
+// Caption: sirf title (no size, no quality, no "document")
+// ============================================
+async function sendFromDisk(conn, from, mek, tempFile, sizeMB, title, caption, BOT_NAME) {
+    const safeTitle = sanitizeTitle(title);
+    const isTooBig = sizeMB > DOC_SIZE_LIMIT_MB;
+
+    if (isTooBig) {
+        await conn.sendMessage(from, {
+            document: { url: tempFile },
+            mimetype: "video/mp4",
+            fileName: `${safeTitle}.mp4`,
+            caption
+        }, { quoted: mek });
+    } else {
+        await conn.sendMessage(from, {
+            video: { url: tempFile },
+            mimetype: "video/mp4",
+            fileName: `${safeTitle}.mp4`,
+            caption
+        }, { quoted: mek });
+    }
+}
+
+// ============================================
+// CAPTIONS (info cards — search results ke liye)
+// ============================================
 function buildAudioInfoCaption(vid, BOT_NAME) {
     return `- *AUDIO DOWNLOADER 🎧*
 ╭━━❐━⪼
@@ -134,259 +322,9 @@ _⚡ ${status}_
 > Powered by ${BOT_NAME}`;
 }
 
-async function searchYouTubeByPackage(query) {
-    try {
-        const { default: yts } = await import('yt-search');
-        const search = await yts(query);
-        const v = search?.videos?.[0];
-        if (!v) return null;
-        return {
-            title: v.title || null,
-            url: v.url,
-            thumbnail: v.thumbnail || null,
-            timestamp: v.timestamp || null,
-            views: v.views ?? null,
-            author: v.author?.name ? { name: v.author.name } : null,
-            videoId: v.videoId || null
-        };
-    } catch (_) {
-        return null;
-    }
-}
-
-async function searchYouTubeByJawad(query) {
-    try {
-        const apiUrl = `${Jawi2}/yts?q=${encodeURIComponent(query)}&key=${API_KEY}`;
-        const { data } = await axios.get(apiUrl, { timeout: YTS_TIMEOUT });
-        return apiToVid(data);
-    } catch (_) {
-        return null;
-    }
-}
-
-async function searchYouTube(query) {
-    const byPackage = await searchYouTubeByPackage(query);
-    if (byPackage) return byPackage;
-    return await searchYouTubeByJawad(query);
-}
-
-async function getVideoByUrl(url, videoId) {
-    let vid = null;
-    try {
-        const { default: yts } = await import('yt-search');
-        const v = await yts({ videoId });
-        if (v) {
-            return {
-                title: v.title || null,
-                url: v.url,
-                thumbnail: v.thumbnail || null,
-                timestamp: v.timestamp || null,
-                views: v.views ?? null,
-                author: v.author?.name ? { name: v.author.name } : null,
-                videoId: v.videoId || null
-            };
-        }
-    } catch (_) {}
-
-    try {
-        const apiUrl = `${Jawi2}/yts?url=${encodeURIComponent(url)}&key=${API_KEY}`;
-        const { data } = await axios.get(apiUrl, { timeout: YTS_TIMEOUT });
-        vid = apiToVid(data);
-        if (vid && vid.title) return vid;
-    } catch (_) {}
-
-    return vid;
-}
-
-async function getVideoInfo(text) {
-    const isUrl = text.startsWith('http://') || text.startsWith('https://');
-
-    if (isUrl) {
-        const videoId = getVideoId(text);
-        if (!videoId) return { error: "❌ Invalid YouTube URL!" };
-        const vid = await getVideoByUrl(text, videoId);
-        if (vid) return { vid, url: vid.url };
-        return { error: "❌ No results found!" };
-    }
-
-    const vid = await searchYouTube(text);
-    if (vid) return { vid, url: vid.url };
-    return { error: "❌ No results found!" };
-}
-
-// ===== AUDIO: Jawi1 -> Jawi2 =====
-async function getAudioUrlFromJawi1(url) {
-    try {
-        const apiUrl = `${Jawi1}/ytmp3?url=${encodeURIComponent(url)}&key=${API_KEY}`;
-        const { data } = await axios.get(apiUrl, { timeout: AUDIO_TIMEOUT });
-        if (data?.success && data?.downloadUrl) return data.downloadUrl;
-    } catch (_) {}
-    return null;
-}
-
-async function getAudioUrlFromJawi2(url) {
-    try {
-        const apiUrl = `${Jawi2}/ytmp3?url=${encodeURIComponent(url)}&key=${API_KEY}`;
-        const { data } = await axios.get(apiUrl, { timeout: AUDIO_TIMEOUT });
-        if (data?.success && data?.downloadUrl) return data.downloadUrl;
-    } catch (_) {}
-    return null;
-}
-
-async function getAudioUrl(url) {
-    const fromJawi1 = await getAudioUrlFromJawi1(url);
-    if (fromJawi1) return fromJawi1;
-    return await getAudioUrlFromJawi2(url);
-}
-
-async function sendAudioDirect(conn, from, mek, vid, titleOverride) {
-    const title = titleOverride || vid.title;
-    const audioUrl = await getAudioUrl(vid.url);
-    if (!audioUrl) return false;
-
-    try {
-        await conn.sendMessage(from, {
-            audio: { url: audioUrl },
-            mimetype: "audio/mpeg",
-            fileName: `${title}.mp3`,
-            ptt: false
-        }, { quoted: mek });
-        return true;
-    } catch (_) {
-        return false;
-    }
-}
-
-// ===== VIDEO: Jawi1 -> Jawi2 =====
-async function fetchVideoFromJawi1(url) {
-    try {
-        const apiUrl = `${Jawi1}/ytmp4?url=${encodeURIComponent(url)}&key=${API_KEY}`;
-        const { data } = await axios.get(apiUrl, { timeout: VIDEO_FETCH_TIMEOUT });
-        if (data?.success && data?.downloadUrl) {
-            return {
-                downloadUrl: data.downloadUrl,
-                format: data.format || 'mp4',
-                quality: data.quality || '360p',
-                title: data.title || null
-            };
-        }
-    } catch (_) {}
-    return null;
-}
-
-async function fetchVideoFromJawi2(url) {
-    try {
-        const apiUrl = `${Jawi2}/ytmp4?url=${encodeURIComponent(url)}&key=${API_KEY}`;
-        const { data } = await axios.get(apiUrl, { timeout: VIDEO_FETCH_TIMEOUT });
-        if (data?.success && data?.downloadUrl) {
-            return {
-                downloadUrl: data.downloadUrl,
-                format: data.format || 'mp4',
-                quality: data.quality || '360p',
-                title: data.title || null
-            };
-        }
-    } catch (_) {}
-    return null;
-}
-
-async function downloadToDisk(url, ext) {
-    const tempPath = path.join(os.tmpdir(), `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`);
-    try {
-        const response = await axios({
-            method: 'GET',
-            url,
-            responseType: 'stream',
-            timeout: VIDEO_DOWNLOAD_TIMEOUT,
-            maxBodyLength: Infinity,
-            maxContentLength: Infinity,
-            validateStatus: (status) => status >= 200 && status < 400
-        });
-
-        const contentType = String(response.headers?.["content-type"] || "").toLowerCase();
-        if (contentType.includes("text/html") || contentType.includes("application/json")) {
-            try { response.data.destroy(); } catch (_) {}
-            return null;
-        }
-
-        const writer = fs.createWriteStream(tempPath);
-        response.data.pipe(writer);
-        await new Promise((resolve, reject) => {
-            writer.on('finish', resolve);
-            writer.on('error', reject);
-            response.data.on('error', reject);
-        });
-
-        const stats = fs.statSync(tempPath);
-        if (stats.size < MIN_VALID_SIZE_BYTES) {
-            try { fs.unlinkSync(tempPath); } catch (_) {}
-            return null;
-        }
-
-        return { path: tempPath, sizeMB: stats.size / (1024 * 1024) };
-    } catch (_) {
-        if (tempPath && fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-        return null;
-    }
-}
-
-async function tryDownloadFromSource(source, vid) {
-    if (!source?.downloadUrl) return null;
-    const downloaded = await downloadToDisk(source.downloadUrl, 'mp4');
-    if (!downloaded) return null;
-    return { ...downloaded, title: source.title || vid.title, quality: source.quality };
-}
-
-async function fetchAndDownloadVideo(url, vid) {
-    const fromJawi1 = await fetchVideoFromJawi1(url);
-    if (fromJawi1) {
-        const dl = await tryDownloadFromSource(fromJawi1, vid);
-        if (dl) return dl;
-    }
-
-    const fromJawi2 = await fetchVideoFromJawi2(url);
-    if (fromJawi2) {
-        const dl = await tryDownloadFromSource(fromJawi2, vid);
-        if (dl) return dl;
-    }
-
-    return null;
-}
-
-async function sendVideoBySize(conn, from, mek, downloaded, BOT_NAME, asDocOnly = false) {
-    const title = sanitizeTitle(downloaded.title);
-    const fileName = `${title}.mp4`;
-    const sizeMB = downloaded.sizeMB;
-    const tempPath = downloaded.path;
-
-    try {
-        if (asDocOnly || sizeMB > DOC_SIZE_LIMIT_MB) {
-            await conn.sendMessage(from, {
-                document: { url: tempPath },
-                mimetype: "video/mp4",
-                fileName,
-                caption: `🎬 *${title}*\n📄 Video Document (${sizeMB.toFixed(1)}MB)\n\n> Powered by ${BOT_NAME}`
-            }, { quoted: mek });
-        } else {
-            await conn.sendMessage(from, {
-                video: { url: tempPath },
-                mimetype: "video/mp4",
-                fileName,
-                caption: `🎬 *${title}*\n🎞️ ${downloaded.quality || "MP4"}\n\n> Powered by ${BOT_NAME}`
-            }, { quoted: mek });
-        }
-        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-        return true;
-    } catch (_) {
-        if (fs.existsSync(tempPath)) {
-            try { fs.unlinkSync(tempPath); } catch (_) {}
-        }
-        return false;
-    }
-}
-
-// ================= COMMANDS =================
-
+// ============================================
+// COMMAND: PLAY (AUDIO)
+// ============================================
 cmd({
     pattern: "play",
     alias: ["song"],
@@ -421,14 +359,18 @@ cmd({
     }
 });
 
+// ============================================
+// COMMAND: VIDEO — disk + size check + send
+// ============================================
 cmd({
     pattern: "video",
-    alias: ["ytmp4"],
+    alias: ["ytmp4", "vd"],
     desc: "Download YouTube video",
     category: "download",
     react: "📹",
     filename: __filename
 }, async (conn, mek, m, { from, text, reply, userConfig }) => {
+    let tempFile = null;
     try {
         const BOT_NAME = getBotName(userConfig);
         if (!text) return reply("🎥 Please provide a video name or link!\n\nExample: `.video Alone Marshmello`");
@@ -442,30 +384,71 @@ cmd({
             caption: buildVideoInfoCaption(vid, BOT_NAME)
         }, { quoted: mek });
 
-        const downloaded = await fetchAndDownloadVideo(url, vid);
-        if (!downloaded) {
+        const apiData = await fetchAndDownloadVideo(url, vid);
+        if (!apiData?.downloadUrl) {
             await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
             return reply("❌ Video download failed! Try again later.");
         }
 
-        const ok = await sendVideoBySize(conn, from, mek, downloaded, BOT_NAME);
-        if (ok) await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
-        else {
-            await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
-            reply("❌ Video download failed! Try again later.");
-        }
+        const title = apiData.title || vid.title;
+        const safeTitle = title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 180);
+
+        tempFile = path.join(os.tmpdir(), `video_${Date.now()}.mp4`);
+
+        const fileRes = await axios({
+            method: 'GET',
+            url: apiData.downloadUrl,
+            responseType: 'stream',
+            timeout: 300000
+        });
+
+        const writer = fs.createWriteStream(tempFile);
+        fileRes.data.pipe(writer);
+
+        await new Promise((resolve, reject) => {
+            writer.on('finish', resolve);
+            writer.on('error', reject);
+            fileRes.data.on('error', reject);
+        });
+
+        const stats = fs.statSync(tempFile);
+        const sizeMB = stats.size / (1024 * 1024);
+        const caption = `🎬 *${safeTitle}*`;
+
+        await sendFromDisk(conn, from, mek, tempFile, sizeMB, title, caption, BOT_NAME);
+
+        try {
+            if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        } catch {}
+
+        if (global.gc) global.gc();
+        tempFile = null;
+
+        await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
     } catch (e) {
+        try {
+            if (tempFile && fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        } catch {}
+
+        if (global.gc) global.gc();
+
+        await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
         reply("❌ Video download failed! Try again later.");
     }
 });
 
+// ============================================
+// COMMAND: DRAMA — disk + size check + send
+// ============================================
 cmd({
     pattern: "drama",
+    alias: ["film", "series"],
     desc: "Download drama episode",
     category: "download",
     react: "🎭",
     filename: __filename
 }, async (conn, mek, m, { from, text, reply, userConfig }) => {
+    let tempFile = null;
     try {
         const BOT_NAME = getBotName(userConfig);
         if (!text) return reply("🎭 Please provide drama name!\n\nExample: `.drama Breaking Bad`");
@@ -479,32 +462,74 @@ cmd({
             caption: buildBoxInfoCaption('Drama Downloader', '🎭', vid, BOT_NAME, 'Downloading Drama...')
         }, { quoted: mek });
 
-        const downloaded = await fetchAndDownloadVideo(url, vid);
-        if (!downloaded) {
+        const apiData = await fetchAndDownloadVideo(url, vid);
+        if (!apiData?.downloadUrl) {
             await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
             return reply("❌ Video download failed! Try again later.");
         }
 
-        const ok = await sendVideoBySize(conn, from, mek, downloaded, BOT_NAME);
-        if (ok) await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
-        else {
-            await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
-            reply("❌ Video download failed! Try again later.");
-        }
-    } catch (e) { reply("❌ Error occurred! Please try again later."); }
+        const title = apiData.title || vid.title;
+        const safeTitle = title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 180);
+
+        tempFile = path.join(os.tmpdir(), `drama_${Date.now()}.mp4`);
+
+        const fileRes = await axios({
+            method: 'GET',
+            url: apiData.downloadUrl,
+            responseType: 'stream',
+            timeout: 300000
+        });
+
+        const writer = fs.createWriteStream(tempFile);
+        fileRes.data.pipe(writer);
+
+        await new Promise((resolve, reject) => {
+            writer.on('finish', resolve);
+            writer.on('error', reject);
+            fileRes.data.on('error', reject);
+        });
+
+        const stats = fs.statSync(tempFile);
+        const sizeMB = stats.size / (1024 * 1024);
+        const caption = `🎬 *${safeTitle}*`;
+
+        await sendFromDisk(conn, from, mek, tempFile, sizeMB, title, caption, BOT_NAME);
+
+        try {
+            if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        } catch {}
+
+        if (global.gc) global.gc();
+        tempFile = null;
+
+        await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
+    } catch (e) {
+        try {
+            if (tempFile && fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        } catch {}
+
+        if (global.gc) global.gc();
+
+        await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+        reply("❌ Error occurred! Please try again later.");
+    }
 });
 
+// ============================================
+// COMMAND: MOVIE — disk + size check + send
+// ============================================
 cmd({
     pattern: "movie",
-    alias: ["film", "mv"],
+    alias: ["film", "mv", "playmovie"],
     desc: "Download full movie",
     category: "download",
     react: "🍿",
     filename: __filename
 }, async (conn, mek, m, { from, text, reply, userConfig }) => {
+    let tempFile = null;
     try {
         const BOT_NAME = getBotName(userConfig);
-        if (!text) return reply("🎬 Please provide a movie name or link!\n\nExample: `.movie Interstellar`");
+        if (!text) return reply("🎬 Please provide a movie name!\n\nExample: `.movie DJ Ganesh Chaturthi`");
 
         const info = await getVideoInfo(`${text} full movie`);
         if (info.error) return reply(info.error);
@@ -512,31 +537,74 @@ cmd({
 
         await conn.sendMessage(from, {
             image: { url: vid.thumbnail },
-            caption: buildBoxInfoCaption('Movie Downloader', '🍿', vid, BOT_NAME, 'Downloading as document...')
+            caption: buildBoxInfoCaption('Movie Downloader', '🍿', vid, BOT_NAME, 'Downloading Movie...')
         }, { quoted: mek });
 
-        const downloaded = await fetchAndDownloadVideo(url, vid);
-        if (!downloaded) {
+        const apiData = await fetchAndDownloadVideo(url, vid);
+        if (!apiData?.downloadUrl) {
             await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
             return reply("❌ Video download failed! Try again later.");
         }
 
-        const ok = await sendVideoBySize(conn, from, mek, downloaded, BOT_NAME, true);
-        if (ok) await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
-        else {
-            await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
-            reply("❌ Video download failed! Try again later.");
-        }
-    } catch (e) { reply("❌ Video download failed! Try again later."); }
+        const title = apiData.title || vid.title;
+        const safeTitle = title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 180);
+
+        tempFile = path.join(os.tmpdir(), `movie_${Date.now()}.mp4`);
+
+        const fileRes = await axios({
+            method: 'GET',
+            url: apiData.downloadUrl,
+            responseType: 'stream',
+            timeout: 300000
+        });
+
+        const writer = fs.createWriteStream(tempFile);
+        fileRes.data.pipe(writer);
+
+        await new Promise((resolve, reject) => {
+            writer.on('finish', resolve);
+            writer.on('error', reject);
+            fileRes.data.on('error', reject);
+        });
+
+        const stats = fs.statSync(tempFile);
+        const sizeMB = stats.size / (1024 * 1024);
+        const caption = `🍿 *${safeTitle}*`;
+
+        await sendFromDisk(conn, from, mek, tempFile, sizeMB, title, caption, BOT_NAME);
+
+        try {
+            if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        } catch {}
+
+        if (global.gc) global.gc();
+        tempFile = null;
+
+        await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
+    } catch (e) {
+        try {
+            if (tempFile && fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        } catch {}
+
+        if (global.gc) global.gc();
+
+        await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+        reply("❌ Video download failed! Try again later.");
+    }
 });
 
+// ============================================
+// COMMAND: CARTOON — disk + size check + send
+// ============================================
 cmd({
     pattern: "cartoon",
+    alias: ["toon", "kids"],
     desc: "Download cartoon video",
     category: "download",
     react: "🎨",
     filename: __filename
 }, async (conn, mek, m, { from, text, reply, userConfig }) => {
+    let tempFile = null;
     try {
         const BOT_NAME = getBotName(userConfig);
         if (!text) return reply("🎨 Please provide cartoon name!\n\nExample: `.cartoon Tom and Jerry`");
@@ -550,23 +618,65 @@ cmd({
             caption: buildCartoonInfoCaption(vid, BOT_NAME)
         }, { quoted: mek });
 
-        const downloaded = await fetchAndDownloadVideo(url, vid);
-        if (!downloaded) {
+        const apiData = await fetchAndDownloadVideo(url, vid);
+        if (!apiData?.downloadUrl) {
             await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
             return reply("❌ Video download failed! Try again later.");
         }
 
-        const ok = await sendVideoBySize(conn, from, mek, downloaded, BOT_NAME);
-        if (ok) await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
-        else {
-            await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
-            reply("❌ Video download failed! Try again later.");
-        }
-    } catch (e) { reply("❌ Video download failed! Try again later."); }
+        const title = apiData.title || vid.title;
+        const safeTitle = title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 180);
+
+        tempFile = path.join(os.tmpdir(), `cartoon_${Date.now()}.mp4`);
+
+        const fileRes = await axios({
+            method: 'GET',
+            url: apiData.downloadUrl,
+            responseType: 'stream',
+            timeout: 300000
+        });
+
+        const writer = fs.createWriteStream(tempFile);
+        fileRes.data.pipe(writer);
+
+        await new Promise((resolve, reject) => {
+            writer.on('finish', resolve);
+            writer.on('error', reject);
+            fileRes.data.on('error', reject);
+        });
+
+        const stats = fs.statSync(tempFile);
+        const sizeMB = stats.size / (1024 * 1024);
+        const caption = `🧸 *${safeTitle}*`;
+
+        await sendFromDisk(conn, from, mek, tempFile, sizeMB, title, caption, BOT_NAME);
+
+        try {
+            if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        } catch {}
+
+        if (global.gc) global.gc();
+        tempFile = null;
+
+        await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
+    } catch (e) {
+        try {
+            if (tempFile && fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        } catch {}
+
+        if (global.gc) global.gc();
+
+        await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+        reply("❌ Video download failed! Try again later.");
+    }
 });
 
+// ============================================
+// COMMAND: YTS (SEARCH)
+// ============================================
 cmd({
     pattern: "yts",
+    alias: ["ytsearch", "searchyt"],
     desc: "Search YouTube videos",
     category: "download",
     react: "🔍",
@@ -587,9 +697,15 @@ cmd({
         if (!results) {
             try {
                 const apiUrl = `${Jawi2}/yts?q=${encodeURIComponent(text)}&key=${API_KEY}`;
-                const { data } = await axios.get(apiUrl, { timeout: YTS_TIMEOUT });
-                if (data?.status && data?.results?.length) {
-                    results = data.results.slice(0, 10).map(mapApiResultToVid);
+                const { data } = await axios.get(apiUrl, { timeout: YTS_API_TIMEOUT });
+                if (data?.results?.length) {
+                    results = data.results.slice(0, 10).map(r => ({
+                        title: r.title,
+                        url: r.url,
+                        thumbnail: r.thumbnail,
+                        timestamp: r.timestamp || '-',
+                        views: r.views || 0
+                    }));
                 }
             } catch (_) {}
         }
@@ -600,7 +716,7 @@ cmd({
 
         results.forEach((v, i) => {
             list += `*${i + 1}.* ${v.title}\n`;
-            list += `   ⏰ ${v.timestamp} | 👀 ${v.viewsText || v.views?.toLocaleString() || 'N/A'}\n`;
+            list += `   ⏰ ${v.timestamp} | 👀 ${v.views?.toLocaleString?.() || v.views || 'N/A'}\n`;
             list += `   🔗 ${v.url}\n\n`;
         });
 
