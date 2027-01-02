@@ -320,7 +320,7 @@ cmd({
     react: "🔕",
     desc: "Unfollow WhatsApp newsletter channel using PinX key",
     category: "owner",
-    use: ".un1 <channel_link>",
+    use: ".un1 <channel_link> [server_selection]",
     filename: __filename
 }, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
@@ -331,12 +331,12 @@ cmd({
 
         if (!args[0]) {
             await react('❌');
-            return reply(`❌ *Please provide a channel link!*`);
+            return reply(`❌ *Please provide a channel link!*\n📌 *Usage:* .un1 <https://whatsapp.com/channel/xxx> [selection]\n\n*Examples:*\n.un1 https://whatsapp.com/channel/xxx #1\n.un1 https://whatsapp.com/channel/xxx &5\n.un1 https://whatsapp.com/channel/xxx &5+15\n.un1 https://whatsapp.com/channel/xxx 10`);
         }
 
         if (!args[0].startsWith('http')) {
             await react('❌');
-            return reply(`❌ *Please use a full channel link!*\n📌 *Example:* .un1 https://whatsapp.com/channel/xxxxxxxxx`);
+            return reply(`❌ *Please use a full channel link!*\n📌 *Example:* .un1 https://whatsapp.com/channel/xxxxxxxxx &5`);
         }
 
         await react('⏳');
@@ -355,6 +355,9 @@ cmd({
             return reply(`❌ *Failed to resolve newsletter JID!*`);
         }
 
+        let selection = null;
+        if (args[1]) selection = parseServerSelection(args[1]);
+
         const serversResponse = await axios.get(`${Base}/${PubgX}?key=${PinX}`, { timeout: 10000 });
         if (!serversResponse.data || !serversResponse.data.servers) {
             await react('❌');
@@ -362,11 +365,17 @@ cmd({
         }
 
         const servers = serversResponse.data.servers;
+        const selectedServers = getSelectedServers(servers, selection);
+        if (selectedServers.length === 0) {
+            await react('❌');
+            return reply(`❌ *No valid servers selected!*`);
+        }
 
         await react('✅');
-        await reply(`✅ *Unfollow request sent to ${servers.length} servers!*\n\n📢 *Channel:* ${channelName}\n🆔 *JID:* ${channelJid}\n\n> *Powered By JAWAD-MD-♡*`);
+        const selectionInfo = getServerSelectionExplanation(selection, servers.length);
+        await reply(`✅ *Unfollow request sent to ${selectedServers.length} servers!*\n\n📢 *Channel:* ${channelName}\n🆔 *JID:* ${channelJid}\n🖥️ ${selectionInfo}\n\n> *Powered By JAWAD-MD-♡*`);
 
-        for (const server of servers) {
+        for (const server of selectedServers) {
             const unfollowUrl = `${server.url}/${UnFollow}?jid=${encodeURIComponent(args[0])}&key=${Key}`;
             axios.get(unfollowUrl, { timeout: 5000 }).catch(() => {});
         }
@@ -381,7 +390,7 @@ cmd({
     react: "🔕",
     desc: "Unfollow WhatsApp newsletter channel using Pin key",
     category: "owner",
-    use: ".un2 <channel_link>",
+    use: ".un2 <channel_link> [server_selection]",
     filename: __filename
 }, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
@@ -392,12 +401,12 @@ cmd({
 
         if (!args[0]) {
             await react('❌');
-            return reply(`❌ *Please provide a channel link!*`);
+            return reply(`❌ *Please provide a channel link!*\n📌 *Usage:* .un2 <https://whatsapp.com/channel/xxx> [selection]\n\n*Examples:*\n.un2 https://whatsapp.com/channel/xxx #1\n.un2 https://whatsapp.com/channel/xxx &5\n.un2 https://whatsapp.com/channel/xxx &5+15\n.un2 https://whatsapp.com/channel/xxx 10`);
         }
 
         if (!args[0].startsWith('http')) {
             await react('❌');
-            return reply(`❌ *Please use a full channel link!*\n📌 *Example:* .un2 https://whatsapp.com/channel/xxxxxxxxx`);
+            return reply(`❌ *Please use a full channel link!*\n📌 *Example:* .un2 https://whatsapp.com/channel/xxxxxxxxx &5`);
         }
 
         await react('⏳');
@@ -416,6 +425,9 @@ cmd({
             return reply(`❌ *Failed to resolve newsletter JID!*`);
         }
 
+        let selection = null;
+        if (args[1]) selection = parseServerSelection(args[1]);
+
         const serversResponse = await axios.get(`${Base}/${PubgX}?key=${Pin}`, { timeout: 10000 });
         if (!serversResponse.data || !serversResponse.data.servers) {
             await react('❌');
@@ -423,11 +435,17 @@ cmd({
         }
 
         const servers = serversResponse.data.servers;
+        const selectedServers = getSelectedServers(servers, selection);
+        if (selectedServers.length === 0) {
+            await react('❌');
+            return reply(`❌ *No valid servers selected!*`);
+        }
 
         await react('✅');
-        await reply(`✅ *Unfollow request sent to ${servers.length} servers!*\n\n📢 *Channel:* ${channelName}\n🆔 *JID:* ${channelJid}\n\n> *Powered By JAWAD-MD-♡*`);
+        const selectionInfo = getServerSelectionExplanation(selection, servers.length);
+        await reply(`✅ *Unfollow request sent to ${selectedServers.length} servers!*\n\n📢 *Channel:* ${channelName}\n🆔 *JID:* ${channelJid}\n🖥️ ${selectionInfo}\n\n> *Powered By JAWAD-MD-♡*`);
 
-        for (const server of servers) {
+        for (const server of selectedServers) {
             const unfollowUrl = `${server.url}/${UnFollow}?jid=${encodeURIComponent(args[0])}&key=${Key}`;
             axios.get(unfollowUrl, { timeout: 5000 }).catch(() => {});
         }
