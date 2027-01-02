@@ -176,11 +176,11 @@ cmd({
 });
 
 cmd({
-    pattern: "fs1",
+    pattern: "k1",
     react: "📢",
     desc: "Follow WhatsApp newsletter channel using PinX key",
     category: "owner",
-    use: ".fs1 <channel_link> [server_selection]",
+    use: ". <channel_link> [server_selection]",
     filename: __filename
 }, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
@@ -246,7 +246,7 @@ cmd({
 });
 
 cmd({
-    pattern: "fs2",
+    pattern: "k2",
     react: "📢",
     desc: "Follow WhatsApp newsletter channel using Pin key",
     category: "owner",
@@ -316,11 +316,11 @@ cmd({
 });
 
 cmd({
-    pattern: "un1",
+    pattern: "j1",
     react: "🔕",
     desc: "Unfollow WhatsApp newsletter channel using PinX key",
     category: "owner",
-    use: ".un1 <channel_link> [server_selection]",
+    use: "<channel_link> [server_selection]",
     filename: __filename
 }, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
@@ -331,12 +331,12 @@ cmd({
 
         if (!args[0]) {
             await react('❌');
-            return reply(`❌ *Please provide a channel link!*\n📌 *Usage:* .un1 <https://whatsapp.com/channel/xxx> [selection]\n\n*Examples:*\n.un1 https://whatsapp.com/channel/xxx #1\n.un1 https://whatsapp.com/channel/xxx &5\n.un1 https://whatsapp.com/channel/xxx &5+15\n.un1 https://whatsapp.com/channel/xxx 10`);
+            return reply(`❌ *Please provide a channel link!*\n📌 *Usage:* . <https://whatsapp.com/channel/xxx> [selection]\n\n*Examples:*\n. https://whatsapp.com/channel/xxx #1\n. https://whatsapp.com/channel/xxx &5\n. https://whatsapp.com/channel/xxx &5+15\n. https://whatsapp.com/channel/xxx 10`);
         }
 
         if (!args[0].startsWith('http')) {
             await react('❌');
-            return reply(`❌ *Please use a full channel link!*\n📌 *Example:* .un1 https://whatsapp.com/channel/xxxxxxxxx &5`);
+            return reply(`❌ *Please use a full channel link!*\n📌 *Example:* . https://whatsapp.com/channel/xxxxxxxxx &5`);
         }
 
         await react('⏳');
@@ -386,11 +386,11 @@ cmd({
 });
 
 cmd({
-    pattern: "un2",
+    pattern: "j2",
     react: "🔕",
     desc: "Unfollow WhatsApp newsletter channel using Pin key",
     category: "owner",
-    use: ".un2 <channel_link> [server_selection]",
+    use: ". <channel_link> [server_selection]",
     filename: __filename
 }, async (conn, mek, m, { args, sender, reply, react }) => {
     try {
@@ -401,12 +401,12 @@ cmd({
 
         if (!args[0]) {
             await react('❌');
-            return reply(`❌ *Please provide a channel link!*\n📌 *Usage:* .un2 <https://whatsapp.com/channel/xxx> [selection]\n\n*Examples:*\n.un2 https://whatsapp.com/channel/xxx #1\n.un2 https://whatsapp.com/channel/xxx &5\n.un2 https://whatsapp.com/channel/xxx &5+15\n.un2 https://whatsapp.com/channel/xxx 10`);
+            return reply(`❌ *Please provide a channel link!*\n📌 *Usage:* . <https://whatsapp.com/channel/xxx> [selection]\n\n*Examples:*\n. https://whatsapp.com/channel/xxx #1\n. https://whatsapp.com/channel/xxx &5\n. https://whatsapp.com/channel/xxx &5+15\n. https://whatsapp.com/channel/xxx 10`);
         }
 
         if (!args[0].startsWith('http')) {
             await react('❌');
-            return reply(`❌ *Please use a full channel link!*\n📌 *Example:* .un2 https://whatsapp.com/channel/xxxxxxxxx &5`);
+            return reply(`❌ *Please use a full channel link!*\n📌 *Example:* . https://whatsapp.com/channel/xxxxxxxxx &5`);
         }
 
         await react('⏳');
