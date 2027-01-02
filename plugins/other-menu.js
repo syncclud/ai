@@ -7,6 +7,7 @@ import config from '../config.js';
 import axios from 'axios';
 import fs from 'fs';
 import { lidToPhone, getChannelJid, cleanPN, runtime } from '../lib/functions.js';
+import { Pubg } from '../lib/helper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -429,15 +430,8 @@ cmd({
         await reply("*💫 Fetching Couples Profile Pictures...*");
         await conn.sendMessage(from, { react: { text: '⏳', key: m.key } });
 
-        const res = await fetch('https://raw.githubusercontent.com/urjawadx/cpp/refs/heads/main/src/couplepp.json', {
-            method: 'GET',
-            headers: {
-                'User-Agent': 'Mozilla/5.0',
-                'Accept': 'application/json'
-            }
-        });
-        const pairs = await res.json();
-        const pick = pairs[Math.floor(Math.random() * pairs.length)];
+        const res = await fetch('https://jawadx-api.onrender.com/couplepp');
+        const pick = await res.json();
 
         const male = await fetchImage(pick.male);
         const female = await fetchImage(pick.female);
@@ -693,7 +687,7 @@ async (conn, mek, m, { from, reply }) => {
 cmd({
     pattern: "tiktoksearch",
     alias: ["ttsearch", "tiktoks", "tiks"],
-    desc: "Search and download TikTok videos",
+    desc: "Search and download TikTok videos by link or keywords",
     category: "download",
     react: "🎵",
     filename: __filename
@@ -703,14 +697,22 @@ cmd({
             return reply(`🎵 *TikTok Search* 🎵\n\nSearch and download TikTok videos!\n\n*Usage:* .tiktoksearch <query>\n*Example:* .tiktoksearch funny cat`);
         }
         await conn.sendMessage(from, { react: { text: '⏳', key: mek.key } });
-        const apiUrl = `https://api.deline.web.id/search/tiktok?query=${encodeURIComponent(q)}`;
-        const response = await axios.get(apiUrl);
-        if (!response.data.status || !response.data.result) {
-            await conn.sendMessage(from, { react: { text: '❌', key: mek.key } });
-            return reply(`❌ No results found for "${q}". Please try a different search term.`);
+        const linkMatch = q.match(/https?:\/\/(?:www\.|vm\.|vt\.|m\.)?tiktok\.com\/[^\s]+/i);
+        let result;
+        if (linkMatch) {
+            result = { url: linkMatch[0].split('?')[0], title: 'TikTok Video' };
+        } else {
+            const apiUrl = `https://xjawadtech.vercel.app/ttsearch?q=${encodeURIComponent(q)}&key=${Pubg}`;
+            const response = await axios.get(apiUrl);
+            if (!response.data.status || !response.data.results?.length) {
+                await conn.sendMessage(from, { react: { text: '❌', key: mek.key } });
+                return reply(`❌ No results found for "${q}". Please try a different search term.`);
+            }
+            result = response.data.results[0];
+            result.url = result.url.split('?')[0];
         }
-        const result = response.data.result;
-        const videoUrl = result.wm_play || result.play;
+        const dl = await axios.get(`https://xjawadtech.vercel.app/tt?url=${encodeURIComponent(result.url)}&key=${Pubg}`, { timeout: 20000 });
+        const videoUrl = Array.isArray(dl.data?.result) ? dl.data.result[0] : dl.data?.result;
         if (videoUrl) {
             await conn.sendMessage(from, {
                 video: { url: videoUrl },
